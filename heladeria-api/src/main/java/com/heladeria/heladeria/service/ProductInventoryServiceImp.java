@@ -36,6 +36,23 @@ public class ProductInventoryServiceImp implements ProductInventoryService{
     }
 
     @Override
+    @Transactional
+    public ProductInventory addStockToExisting(ProductInventory productInventory) {
+        ProductInventory existing = productInventoryRepository
+                .findByProductAndBranch(productInventory.getProduct(), productInventory.getBranch())
+                .orElse(null);
+
+        if (existing == null) {
+            return saveProductInventory(productInventory);
+        }
+
+        int currentStock = existing.getStock() == null ? 0 : existing.getStock();
+        existing.setStock(currentStock + productInventory.getStock());
+        existing.setUpdatedAt(LocalDateTime.now());
+        return productInventoryRepository.save(existing);
+    }
+
+    @Override
     public ProductInventory findProductInventoryById(Long id) {
         return productInventoryRepository.findById(id).orElse(null);
     }

@@ -76,6 +76,12 @@ public class CylinderInventoryServiceImp implements CylinderInventoryService{
 
     @Override
     public CylinderInventory guardarCylinderInventory(CylinderInventory cylinderInventory) {
+        if (cylinderInventory.getFraction() == null
+                || cylinderInventory.getFraction() < 0
+                || cylinderInventory.getFraction() > 1) {
+            throw new IllegalArgumentException("El porcentaje del cilindro debe estar entre 0 y 100");
+        }
+
         if (cylinderInventory.getId() == null) {
             // Es nuevo, asignar createdAt y updatedAt
             cylinderInventory.setCreatedAt(LocalDateTime.now());

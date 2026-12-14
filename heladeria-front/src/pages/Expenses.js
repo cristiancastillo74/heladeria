@@ -5,6 +5,13 @@ import { AddIcon, DeleteIcon, SaveIcon } from '../assets/icons';
 import { useAuth } from '../context/AuthContext';
 import { getUserBranches } from '../services/userService';
 
+const getTodayForInput = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-${day}`;
+};
+
 const Expenses = () => {
     const [expense,     setExpense]                     = useState([]);
     const [isLoading, setIsLoading]                     = useState(true);
@@ -15,7 +22,7 @@ const Expenses = () => {
     const [isEditing, setIsEditing]                     = useState(false);
     const [saveError, setSaveError]                     = useState('');
     const { currentUser, currentBranch }                = useAuth();
-    const canManageExpenses = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
+    const canManageExpenses = ['ADMIN_GLOBAL'].includes(currentUser?.role);
     const [typeExpenseOptions, setTypeExpenseOptions]   = useState([]);
     const [branches, setBranches]                     = useState([]);
 
@@ -61,6 +68,7 @@ const Expenses = () => {
             descripcion: '',
             amount: '',
             typeExpense: '',
+            expenseDate: getTodayForInput(),
             user: currentUser,
             branch: currentBranch || (branches.length === 1 ? branches[0] : null)
         });
@@ -78,6 +86,7 @@ const Expenses = () => {
                 descripcion: currentExpense.descripcion.trim(),
                 amount: Number(currentExpense.amount),
                 typeExpense: currentExpense.typeExpense,
+                ...(canManageExpenses ? { expenseDate: currentExpense.expenseDate } : {}),
                 user: currentUser ? { idUser: currentUser.id } : null,
                 branch: currentExpense.branch ? { id: Number(currentExpense.branch.id) } : null
             };
@@ -135,6 +144,7 @@ return (
               'GASTO',
               'MONTO',
               'TIPO',
+              'FECHA DEL GASTO',
               'SUCURSAL',
               'QUIEN REALIZÓ EL GASTO',
               'FECHA REGISTRO',
@@ -146,6 +156,7 @@ return (
               'GASTO',
               'MONTO',
               'TIPO',
+              'FECHA DEL GASTO',
               'SUCURSAL',
               'QUIEN REALIZÓ EL GASTO',
               'FECHA REGISTRO',
@@ -158,6 +169,7 @@ return (
             <td className="text-center">{ex.descripcion}</td>
             <td className="text-center">$ {ex.amount}</td>
             <td className="text-center">{ex.typeExpense}</td>
+            <td className="text-center">{ex.expenseDate || '—'}</td>
             <td className="text-center">
               {ex.branch?.name || 'Sin sucursal'}
             </td>
@@ -198,6 +210,7 @@ return (
           { label: 'GASTO', key: 'descripcion', type: 'string' },
           { label: 'MONTO', key: 'amount', type: 'number' },
           { label: 'TIPO', key: 'typeExpense', type: 'string' },
+          { label: 'FECHA DEL GASTO', key: 'expenseDate', type: 'date' },
           { label: 'SUCURSAL', key: 'branch.name', type: 'string' },
           { label: 'QUIEN REALIZÓ EL GASTO', key: 'user.firstName', type: 'string' },
           { label: 'FECHA REGISTRO', key: 'createdAt', type: 'date' },
@@ -281,6 +294,26 @@ return (
               }
             />
           </div>
+
+          {canManageExpenses && (
+            <div>
+              <label className="label">
+                <span className="label-text">Fecha del gasto</span>
+              </label>
+              <input
+                type="date"
+                required
+                className="input input-bordered w-full"
+                value={currentExpense.expenseDate || ''}
+                onChange={(e) =>
+                  setCurrentExpense({
+                    ...currentExpense,
+                    expenseDate: e.target.value
+                  })
+                }
+              />
+            </div>
+          )}
 
           <div>
             <label className="label">

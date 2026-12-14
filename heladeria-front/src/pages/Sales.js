@@ -23,6 +23,9 @@ const HELADO_ADICIONALES = {
   H12: [
     { code: "BRQ", quantity: 3 },
     { code: "MIEL", quantity: 1 }
+  ],
+  BA: [
+    { code: "RBA", quantity: 1 }
   ]
 };
 
@@ -132,16 +135,19 @@ const Sales = () => {
     });
   };
 
-  const handleConfirmFlavors = (product, ballSelections, depot) => {
+  const handleConfirmFlavors = (product, ballSelections, depot, extraBall = false) => {
     const sabores = ballSelections.map(b => `${b.flavor} (${b.balls})`).join(", ");
     setCart([
       ...cart,
-      { ...product, cantidad: 1, ballSelections, sabores, depotId: depot?.id || null, depotName: depot?.name || '' }
+      { ...product, cantidad: 1, ballSelections, sabores, extraBall, depotId: depot?.id || null, depotName: depot?.name || '' }
     ]);
   };
 
   const calculateTotal = () => {
-    return cart.reduce((sum, item) => sum + item.price * item.cantidad, 0);
+    return cart.reduce((sum, item) => {
+      const extraBallCharge = item.extraBall ? 0.5 : 0;
+      return sum + (item.price + extraBallCharge) * item.cantidad;
+    }, 0);
   };
 
   const getMandatoryAdditions = (item) => {
@@ -309,11 +315,11 @@ const Sales = () => {
                   </td>
 
                   <td className="border p-2 text-right">
-                    ${item.price.toFixed(2)}
+                    ${(item.price + (item.extraBall ? 0.5 : 0)).toFixed(2)}
                   </td>
 
                   <td className="border p-2 text-right">
-                    ${(item.price * item.cantidad).toFixed(2)}
+                    ${((item.price + (item.extraBall ? 0.5 : 0)) * item.cantidad).toFixed(2)}
                   </td>
 
                   <td className="border p-2 text-center">

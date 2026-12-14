@@ -8,20 +8,32 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
   const [selections, setSelections] = useState([]);
   const [proInvents, setProInvents] = useState([]);
   const [selectedDepot, setSelectedDepot] = useState(null);
+  const [extraBallEnabled, setExtraBallEnabled] = useState(false);
+  const [pendingBalls, setPendingBalls] = useState(1);
 
 
   const ballsCount = product?.ballsPerUnit || 1;
+  const isTriple = product?.code?.trim().toUpperCase() === 'TR';
+  const requiredBalls = ballsCount + (isTriple && extraBallEnabled ? 1 : 0);
   const isIce = product?.code === 'SE' || product?.code === 'DO' || product?.code === 'TR';
+  const selectedBalls = selections.reduce((sum, selection) => sum + (Number(selection.balls) || 0), 0);
+  const visibleSelections = selectedBalls < requiredBalls
+    ? [...selections, { cylinderId: null, balls: pendingBalls }]
+    : selections;
 
   useEffect(() => {
     if (isOpen) {
+      setSelectedDepot(null);
+      setSelections([]);
+      setExtraBallEnabled(false);
+      setPendingBalls(1);
+
       const fetchCyInvents = async () => {
         try {
           const data = await getSaleCyInventDisponibles(branchId);
           //console.log('Cilindros disponibles:');
           //console.log(data);
           setCylinders(data);
-          setSelections([{ cylinderId: null, balls: 1 }]); // empezamos con un select
         } catch (err) {
           console.log(err);
         }
@@ -46,19 +58,57 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
     fetchProInvents();
   }, [isOpen, branchId, isGlobalAdmin]);
 
-  const handleFlavorChange = (index, cylinderId, balls = 1) => {
-    const newSelections = [...selections];
-    newSelections[index] = { cylinderId: parseInt(cylinderId), balls: parseInt(balls) || 1 };
-
-    // contar total de bolas seleccionadas
-    const totalBalls = newSelections.reduce((sum, s) => sum + (s?.balls || 0), 0);
-
-    // si todavía no llegamos al total de bolas, agregamos un nuevo select
-    if (totalBalls < ballsCount && !newSelections.some(s => s.cylinderId === null)) {
-      newSelections.push({ cylinderId: null, balls: 1 });
+  const handleFlavorChange = (index, cylinderId) => {
+    if (!cylinderId) {
+      setSelections((current) => current.filter((_, selectionIndex) => selectionIndex !== index));
+      return;
     }
 
-    setSelections(newSelections);
+    const updatedSelection = {
+      cylinderId: Number(cylinderId),
+      balls: index < selections.length ? selections[index].balls : pendingBalls
+    };
+
+    if (index < selections.length) {
+      setSelections((current) => current.map((selection, selectionIndex) =>
+        selectionIndex === index ? updatedSelection : selection
+      ));
+    } else {
+      setSelections((current) => [...current, updatedSelection]);
+      setPendingBalls(1);
+    }
+  };
+
+  const handleBallsChange = (index, value) => {
+    const otherBalls = selections.reduce((sum, selection, selectionIndex) =>
+      selectionIndex === index ? sum : sum + (Number(selection.balls) || 0), 0);
+    const maxBalls = Math.max(0, requiredBalls - otherBalls);
+    const parsedBalls = value === '' ? 0 : Math.min(maxBalls, Math.max(1, parseInt(value, 10) || 1));
+
+    if (index < selections.length) {
+      setSelections((current) => current.map((selection, selectionIndex) =>
+        selectionIndex === index ? { ...selection, balls: parsedBalls } : selection
+      ));
+    } else {
+      setPendingBalls(parsedBalls);
+    }
+  };
+
+  const handleExtraBallChange = (event) => {
+    const enabled = event.target.checked;
+    setExtraBallEnabled(enabled);
+
+    if (!enabled) {
+      setSelections((current) => {
+        let remainingBalls = ballsCount;
+        return current.map((selection) => {
+          const balls = Math.min(Number(selection.balls) || 0, remainingBalls);
+          remainingBalls -= balls;
+          return { ...selection, balls };
+        }).filter((selection) => selection.balls > 0);
+      });
+      setPendingBalls(1);
+    }
   };
 
   const handleDepotChange = (e) => {
@@ -67,11 +117,13 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
 
 
   const handleConfirm = () => {
-    const selected = selections.filter((s) => s.cylinderId !== null);
+    const selected = selections.filter((selection) =>
+      selection.cylinderId !== null && Number(selection.balls) > 0
+    );
 
-    const totalBalls = selected.reduce((sum, s) => sum + (s.balls || 0), 0);
-    if (totalBalls !== ballsCount) {
-      alert(`Debes seleccionar ${ballsCount} bola(s) 🍦`);
+    const totalBalls = selected.reduce((sum, selection) => sum + (Number(selection.balls) || 0), 0);
+    if (totalBalls !== requiredBalls) {
+      alert(`Debes seleccionar ${requiredBalls} bola(s) 🍦`);
       return;
     }
 
@@ -81,13 +133,13 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
     }
 
     // Obtener los nombres de los sabores
-    const selectionsWithNames = selected.map(s => {
+    const selectionsWithNames = selected.map(selection => {
       const cylinder = cylinders.find(
-        c => Number(c.id) === Number(s.cylinderId)
+        c => Number(c.id) === Number(selection.cylinderId)
       );
 
       return {
-        ...s,
+        ...selection,
         flavor: cylinder?.cylinder?.flavor || 'Sabor desconocido'
       };
     });
@@ -98,7 +150,7 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
     onConfirm(product, selectionsWithNames, {
       id: selectedDepot,
       name: selectedDepotObj?.product.name || ''
-    });
+    }, extraBallEnabled);
 
 
     onClose();
@@ -119,7 +171,7 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
 
         {/* Selección de sabores */}
         <div className="flex-1">
-          {selections.map((sel, index) => {
+          {visibleSelections.map((sel, index) => {
             const selection = sel || { cylinderId: null, balls: 1 };
 
             return (
@@ -131,7 +183,7 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
                     Eliminar
                   </label>
 
-                  {selections.length > 1 && (
+                  {index < selections.length && selections.length > 1 && (
                     <button
                       className="px-3 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600"
                       onClick={() => {
@@ -156,7 +208,7 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
                     className="border border-gray-300 rounded-lg px-4 py-3 w-full text-lg"
                     value={selection.cylinderId || ""}
                     onChange={(e) =>
-                      handleFlavorChange(index, e.target.value, selection.balls)
+                      handleFlavorChange(index, e.target.value)
                     }
                   >
                     <option value="">-- Seleccionar sabor --</option>
@@ -178,25 +230,10 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
                   <input
                     type="number"
                     min="1"
-                    max={ballsCount}
+                    max={requiredBalls}
                     value={selection.balls ?? ''}
                     onChange={(e) => {
-                      const value = e.target.value;
-
-                      const newSelections = [...selections];
-
-                      newSelections[index] = {
-                        ...selection,
-                        cylinderId: selection.cylinderId,
-                        balls: value === '' ? '' : Math.max(1, parseInt(value, 10))
-                      };
-
-                      setSelections(newSelections);
-                    }}
-                    onBlur={() => {
-                      if (!selection.balls || selection.balls < 1) {
-                        handleFlavorChange(index, selection.cylinderId, 1);
-                      }
+                      handleBallsChange(index, e.target.value);
                     }}
                     className="border border-gray-300 rounded-lg px-3 py-3 w-28 text-xl text-center"
                     style={{ fontSize: '20px' }}
@@ -206,6 +243,18 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
               </div>
             );
           })}
+
+          {isTriple && (
+            <label className="mt-6 flex items-center gap-3 text-gray-700">
+              <input
+                type="checkbox"
+                className="checkbox checkbox-primary"
+                checked={extraBallEnabled}
+                onChange={handleExtraBallChange}
+              />
+              <span>Agregar una bola extra (+$0.50)</span>
+            </label>
+          )}
 
           {/* Selección de depósito */}
           {isIce && (

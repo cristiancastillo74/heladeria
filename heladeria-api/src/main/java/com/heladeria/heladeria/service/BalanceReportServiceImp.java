@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Service
@@ -18,17 +19,25 @@ public class BalanceReportServiceImp implements BalanceReportService{
     @Autowired
     private ExpenseRepository expenseRepository;
 
-    public BalanceReportDTO getBalance(LocalDateTime startDate, LocalDateTime endDate, Long branchId) {
-        BigDecimal totalSales       = saleItemRepository.getTotalSalesAmount(startDate, endDate, branchId);
-        BigDecimal totalExpenses    = expenseRepository.getTotalExpenses(startDate, endDate, branchId);
-        BigDecimal fixedExpenses    = expenseRepository.getTotalExpensesByTypeExpense(TypeExpense.GASTO_FIJO, startDate, endDate, branchId);
-        BigDecimal variableExpenses = expenseRepository.getTotalExpensesByTypeExpense(TypeExpense.GASTO_VARIABLE, startDate, endDate, branchId);
+    public BalanceReportDTO getBalance(LocalDate startDate, LocalDate endDate, Long branchId, boolean includeFixedExpenses) {
+        LocalDateTime startDateTime = startDate.atStartOfDay();
+        LocalDateTime endDateTime = endDate.plusDays(1).atStartOfDay();
+        BigDecimal totalSales       = saleItemRepository.getTotalSalesAmount(startDateTime, endDateTime, branchId);
+        BigDecimal allExpenses = expenseRepository.getTotalExpenses(
+            startDate, endDate, startDateTime, endDateTime, branchId);
+        BigDecimal fixedExpenses = expenseRepository.getTotalExpensesByTypeExpense(
+            TypeExpense.GASTO_FIJO, startDate, endDate, startDateTime, endDateTime, branchId);
+        BigDecimal variableExpenses = expenseRepository.getTotalExpensesByTypeExpense(
+            TypeExpense.GASTO_VARIABLE, startDate, endDate, startDateTime, endDateTime, branchId);
 
         if (totalSales       == null) totalSales        = BigDecimal.ZERO;
-        if (totalExpenses    == null) totalExpenses     = BigDecimal.ZERO;
+        if (allExpenses      == null) allExpenses       = BigDecimal.ZERO;
         if (fixedExpenses    == null) fixedExpenses     = BigDecimal.ZERO;
         if (variableExpenses == null) variableExpenses  = BigDecimal.ZERO;
 
+        BigDecimal totalExpenses = includeFixedExpenses
+                ? allExpenses
+                : allExpenses.subtract(fixedExpenses);
         BigDecimal netBalance = totalSales.subtract(totalExpenses);
 
         return new BalanceReportDTO(totalSales, totalExpenses, netBalance, fixedExpenses, variableExpenses);

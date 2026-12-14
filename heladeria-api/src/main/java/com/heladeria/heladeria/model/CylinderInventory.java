@@ -32,6 +32,7 @@ public class CylinderInventory {
     private Double fraction;
 
     @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "varchar(32)")
     private Status status;
 
     @ManyToOne

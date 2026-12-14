@@ -79,13 +79,10 @@ public class ReportController {
     public BalanceReportDTO getBalanceReport(
             @RequestParam("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam("endDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
-            @RequestParam(value = "branchId", required = false) Long branchId
+            @RequestParam(value = "branchId", required = false) Long branchId,
+            @RequestParam(value = "includeFixedExpenses", defaultValue = "true") boolean includeFixedExpenses
     ) {
-        return balanceReportService.getBalance(
-                startDate.atStartOfDay(),
-                endDate.plusDays(1).atStartOfDay(),
-                branchId
-        );
+        return balanceReportService.getBalance(startDate, endDate, branchId, includeFixedExpenses);
     }
 
 

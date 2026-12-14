@@ -16,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -63,6 +64,9 @@ public class ExpenseController {
         Branch branch = resolveBranch(actor, expense.getBranch() == null ? null : expense.getBranch().getId());
         expense.setUser(actor);
         expense.setBranch(branch);
+        if (actor.getRole() == Role.EMPLOYEE) {
+            expense.setExpenseDate(LocalDate.now());
+        }
         return expenseService.guardarExpense(expense);
     }
 

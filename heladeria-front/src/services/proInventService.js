@@ -24,9 +24,11 @@ export const getSaleProInvents = async (branchId) => {
   return response.data;
 };
 
-export const saveProInvent = async (proInvent) => {
+export const saveProInvent = async (proInvent, addToExisting = false) => {
   try {
-    const response = await axios.post(API_ENDPOINT, proInvent);
+    const response = await axios.post(API_ENDPOINT, proInvent, {
+      params: addToExisting ? { addToExisting: true } : {}
+    });
     return response.data;
   } catch (error) {
     console.log(error);

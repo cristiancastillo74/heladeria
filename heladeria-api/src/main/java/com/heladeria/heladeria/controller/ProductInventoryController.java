@@ -48,7 +48,10 @@ public class ProductInventoryController {
     }
 
     @PostMapping("/productInventory")
-    public ProductInventory save(@RequestBody ProductInventory productInventory, Authentication authentication){
+        public ProductInventory save(
+            @RequestBody ProductInventory productInventory,
+            @RequestParam(defaultValue = "false") boolean addToExisting,
+            Authentication authentication) {
         User actor = inventoryAccess.actor(authentication);
         inventoryAccess.requireInventoryManager(actor);
         if (productInventory.getId() != null) {
@@ -58,6 +61,9 @@ public class ProductInventoryController {
         }
         productInventory.setBranch(inventoryAccess.resolveWriteBranch(
                 actor, productInventory.getBranch() == null ? null : productInventory.getBranch().getId()));
+        if (addToExisting && productInventory.getId() == null) {
+            return pis.addStockToExisting(productInventory);
+        }
         return pis.saveProductInventory(productInventory);
     }
 

@@ -82,7 +82,7 @@ CREATE TABLE `cylinder_inventory` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `created_at` datetime(6) DEFAULT NULL,
   `fraction` double DEFAULT NULL,
-  `status` enum('CYLINDER_EN_USO','CYLINDER_LLENO','CYLINDER_VACIO') DEFAULT NULL,
+  `status` varchar(32) DEFAULT NULL,
   `updated_at` datetime(6) DEFAULT NULL,
   `branch_id` bigint DEFAULT NULL,
   `cylinder_id` bigint DEFAULT NULL,

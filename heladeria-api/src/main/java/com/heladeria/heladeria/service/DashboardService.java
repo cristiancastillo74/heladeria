@@ -50,8 +50,8 @@ public class DashboardService {
         LocalDate today = LocalDate.now();
         BigDecimal salesToday = saleItemRepository.totalSalesBetween(
                 today.atStartOfDay(), today.plusDays(1).atStartOfDay(), branchId);
-        BigDecimal expensesToday = expenseRepository.totalExpensesBetween(
-                today.atStartOfDay(), today.plusDays(1).atStartOfDay(), branchId);
+        BigDecimal expensesToday = expenseRepository.totalExpensesForDate(
+                today, today.atStartOfDay(), today.plusDays(1).atStartOfDay(), branchId);
 
         List<DailySalesDTO> weeklySales = new ArrayList<>();
         LocalDate firstDay = today.minusDays(6);

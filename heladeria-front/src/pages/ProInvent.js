@@ -14,6 +14,7 @@ const ProInvent = () => {
     const [loading, setLoading]                         = useState(true);
     const [error, setError]                             = useState(null);
     const [isEditing, setIsEditing]                     = useState(false);
+    const [addToExisting, setAddToExisting]             = useState(false);
     const [currentProInvent, setCurrentProInvent]       = useState({ product: null, stock: "" ,user:null, branch:null});
     const {currentUser, currentBranch}                  = useAuth();
     const canManageInventory = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
@@ -55,6 +56,7 @@ const ProInvent = () => {
 
     const openCreateModal = () => {
         setCurrentProInvent({ product: null, stock: "", branch: currentBranch || null });
+      setAddToExisting(false);
         setIsEditing(false);
         document.getElementById("pro_invent_modal").showModal();
     };
@@ -78,7 +80,7 @@ const ProInvent = () => {
                 product: { id: currentProInvent.product.id },
                 branch: { id: Number(currentProInvent.branch.id) },
                 stock: Number(currentProInvent.stock)
-            });
+            }, !isEditing && addToExisting);
             const update = await getProInvents();
             setProInvents(update);
             document.getElementById("pro_invent_modal").close();
@@ -291,6 +293,18 @@ return (
               }
             />
           </div>
+
+          {!isEditing && (
+            <label className="label cursor-pointer justify-start gap-3">
+              <input
+                type="checkbox"
+                className="checkbox checkbox-primary"
+                checked={addToExisting}
+                onChange={(event) => setAddToExisting(event.target.checked)}
+              />
+              <span className="label-text">Sumar esta cantidad a la existencia actual</span>
+            </label>
+          )}
 
           {/* Información del usuario */}
           <div className="bg-base-200 rounded-lg p-3 text-sm space-y-2">

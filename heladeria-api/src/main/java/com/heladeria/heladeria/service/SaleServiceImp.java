@@ -188,6 +188,8 @@ public class SaleServiceImp implements SaleService {
                     }
                 }
 
+                restaurarAdicionalesHelado(product, item, sale.getBranch());
+
             } else {
 
                 productInventoryRepository.findByProductAndBranch(product, sale.getBranch())
@@ -196,6 +198,28 @@ public class SaleServiceImp implements SaleService {
                             productInventoryRepository.save(inventory);
                         });
             }
+        }
+    }
+
+    private void restaurarAdicionalesHelado(Product product, SaleItem item, Branch branch) {
+        String codigoHelado = product.getCode() == null
+                ? ""
+                : product.getCode().trim().toUpperCase();
+        List<ProductQuantity> adicionales = HELADO_ADICIONALES.get(codigoHelado);
+
+        if (adicionales == null) {
+            return;
+        }
+
+        for (ProductQuantity adicional : adicionales) {
+            productRepository.findByCode(adicional.getProductCode())
+                    .flatMap(adicionalProduct ->
+                            productInventoryRepository.findByProductAndBranch(adicionalProduct, branch))
+                    .ifPresent(inventory -> {
+                        inventory.setStock(inventory.getStock()
+                                + adicional.getQuantity() * item.getQuantity());
+                        productInventoryRepository.save(inventory);
+                    });
         }
     }
 
@@ -299,10 +323,15 @@ public class SaleServiceImp implements SaleService {
                         .mapToInt(BallSelection::getBalls)
                         .sum();
 
-                if (bolasEsperadas != bolasSeleccionadas) {
+                boolean triple = "TR".equalsIgnoreCase(
+                    product.getCode() == null ? "" : product.getCode().trim());
+                boolean bolaExtraTriple = triple && bolasSeleccionadas == bolasEsperadas + 1;
+
+                if (bolasEsperadas != bolasSeleccionadas && !bolaExtraTriple) {
                     throw new RuntimeException(
                             "El producto " + product.getName()
-                                    + " requiere " + bolasEsperadas
+                            + " requiere " + bolasEsperadas
+                            + (triple ? " o " + (bolasEsperadas + 1) : "")
                                     + " bolas, pero seleccionó " + bolasSeleccionadas
                     );
                 }
@@ -416,7 +445,16 @@ public class SaleServiceImp implements SaleService {
             // CALCULAR PRECIO Y SUBTOTAL
             // ==========================================
 
-            item.setPrice(price);
+                BigDecimal itemPrice = price;
+                if (Boolean.TRUE.equals(product.getIsIceCream())
+                    && "TR".equalsIgnoreCase(product.getCode() == null ? "" : product.getCode().trim())
+                    && item.getBallSelections() != null
+                    && item.getBallSelections().stream().mapToInt(BallSelection::getBalls).sum()
+                        == product.getBallsPerUnit() * item.getQuantity() + 1) {
+                itemPrice = itemPrice.add(new BigDecimal("0.50"));
+                }
+
+                item.setPrice(itemPrice);
             item.setSale(sale);
 
             if (Boolean.TRUE.equals(item.getIgnorePrice())) {
@@ -426,7 +464,7 @@ public class SaleServiceImp implements SaleService {
 
             } else {
 
-                BigDecimal subTotal = price.multiply(
+                BigDecimal subTotal = itemPrice.multiply(
                         BigDecimal.valueOf(item.getQuantity())
                 );
 

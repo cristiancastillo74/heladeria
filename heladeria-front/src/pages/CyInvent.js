@@ -330,26 +330,53 @@ return (
 
           <div>
             <label className="label">
-              <span className="label-text font-medium">Tipo de cilindro</span>
+              <span className="label-text font-medium">
+                {currentCyInvent.status === 'CILINDRO_OTRO'
+                  ? 'Porcentaje real del recipiente'
+                  : 'Tipo de cilindro'}
+              </span>
             </label>
-            <select
-              className="select select-bordered w-full"
-              required
-              value={currentCyInvent.fraction}
-              onChange={(e) =>
-                setCurrentInvent({
-                  ...currentCyInvent,
-                  fraction: e.target.value
-                })
-              }
-            >
-              <option value="">-- Selecciona el tipo de cilindro --</option>
-              {cylinderTypes.map((type) => (
-                <option key={type.id} value={type.fraction}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
+            {currentCyInvent.status === 'CILINDRO_OTRO' ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  className="input input-bordered w-full"
+                  required
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={currentCyInvent.fraction === '' || currentCyInvent.fraction == null
+                    ? ''
+                    : Number(currentCyInvent.fraction) * 100}
+                  onChange={(e) =>
+                    setCurrentInvent({
+                      ...currentCyInvent,
+                      fraction: e.target.value === '' ? '' : Number(e.target.value) / 100
+                    })
+                  }
+                />
+                <span>%</span>
+              </div>
+            ) : (
+              <select
+                className="select select-bordered w-full"
+                required
+                value={currentCyInvent.fraction}
+                onChange={(e) =>
+                  setCurrentInvent({
+                    ...currentCyInvent,
+                    fraction: e.target.value
+                  })
+                }
+              >
+                <option value="">-- Selecciona el tipo de cilindro --</option>
+                {cylinderTypes.map((type) => (
+                  <option key={type.id} value={type.fraction}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Información del usuario */}

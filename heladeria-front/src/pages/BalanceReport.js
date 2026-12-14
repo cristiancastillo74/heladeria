@@ -28,6 +28,7 @@ export default function BalanceReport() {
   const [startDate, setStartDate] = useState(formatForInput(firstDayOfMonth));
   const [endDate, setEndDate] = useState(formatForInput(today));
   const [branchId, setBranchId] = useState('');
+  const [includeFixedExpenses, setIncludeFixedExpenses] = useState(true);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -40,9 +41,14 @@ export default function BalanceReport() {
     setLoading(true);
     try {
       const response = await axios.get(`${API_URL}/api/reports/balance`, {
-        params: { startDate, endDate, branchId: branchId || undefined }
+        params: {
+          startDate,
+          endDate,
+          branchId: branchId || undefined,
+          includeFixedExpenses
+        }
       });
-      setReport(response.data);
+      setReport({ ...response.data, includeFixedExpenses });
     } catch (error) {
       console.error("Error al obtener el reporte:", error.response?.data || error.message);
       alert(error.response?.status === 403
@@ -74,7 +80,8 @@ export default function BalanceReport() {
 
   pdf.setFontSize(12);
   pdf.text(`Desde: ${startDate}  Hasta: ${endDate}`, pageWidth / 2, yPosition, { align: "center" });
-  yPosition += 10;
+  pdf.text(`Gastos fijos: ${report.includeFixedExpenses ? "Incluidos" : "Excluidos"}`, pageWidth / 2, yPosition + 6, { align: "center" });
+  yPosition += 16;
 
   try {
     // 1️⃣ Guardar los estilos originales
@@ -140,6 +147,15 @@ export default function BalanceReport() {
             <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </div>
           <BranchFilter value={branchId} onChange={setBranchId} />
+            <label className="label cursor-pointer justify-start gap-2">
+              <input
+                type="checkbox"
+                className="checkbox checkbox-primary"
+                checked={includeFixedExpenses}
+                onChange={(event) => setIncludeFixedExpenses(event.target.checked)}
+              />
+              <span className="label-text">Incluir gastos fijos</span>
+            </label>
           <button  className="btn btn-outline btn-primary" onClick={fetchReport} disabled={loading}>
             {loading ? "Cargando..." : "Generar reporte"}
           </button>
@@ -166,7 +182,9 @@ export default function BalanceReport() {
               <p className="text-xl font-bold text-orange-600">${report.totalExpenses.toFixed(2)}</p>
             </Card>
             <Card className="p-4 text-center">
-              <h2 className="text-gray-500 text-sm">Gastos Fijos</h2>
+              <h2 className="text-gray-500 text-sm">
+                Gastos Fijos{report.includeFixedExpenses ? '' : ' (no incluidos)'}
+              </h2>
               <p className="text-lg font-semibold text-yellow-600">${report.fixedExpenses.toFixed(2)}</p>
             </Card>
             <Card className="p-4 text-center">
