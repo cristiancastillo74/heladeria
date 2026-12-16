@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { saveSales } from "../services/saleService";
 import { getProducts } from "../services/productService";
 import FlavorModal from "./FlavorModals";
@@ -30,7 +30,14 @@ const HELADO_ADICIONALES = {
 };
 
 const Sales = () => {
-  const [cart, setCart]                       = useState([]);
+  const [salesWorkspace, setSalesWorkspace] = useState({
+    tabs: [{ id: 1, name: 'Venta 1', cart: [], branchId: '' }],
+    activeId: 1
+  });
+  const nextSaleId = useRef(2);
+  const activeSale = salesWorkspace.tabs.find((tab) => tab.id === salesWorkspace.activeId);
+  const cart = activeSale?.cart || [];
+  const selectedBranchId = activeSale?.branchId || '';
   const [products, setProducts]               = useState([]);
   const [InvProducts, setInvProducts]         = useState([]);
   const [error, setError]                     = useState(null);
@@ -40,9 +47,43 @@ const Sales = () => {
   const [showFlavorModal, setShowFlavorModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [branches, setBranches] = useState([]);
-  const [selectedBranchId, setSelectedBranchId] = useState('');
   const { currentUser, currentBranch } = useAuth();
   const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
+
+  const setCart = (nextCart) => {
+    setSalesWorkspace((workspace) => ({
+      ...workspace,
+      tabs: workspace.tabs.map((tab) => {
+        if (tab.id !== workspace.activeId) return tab;
+        const cartValue = typeof nextCart === 'function' ? nextCart(tab.cart) : nextCart;
+        return { ...tab, cart: cartValue };
+      })
+    }));
+  };
+
+  const addSaleTab = () => {
+    const id = nextSaleId.current++;
+    setSalesWorkspace((workspace) => ({
+      tabs: [...workspace.tabs, { id, name: `Venta ${id}`, cart: [], branchId: '' }],
+      activeId: id
+    }));
+  };
+
+  const completeActiveSale = (completedId) => {
+    setSalesWorkspace((workspace) => {
+      const tabs = workspace.tabs.filter((tab) => tab.id !== completedId);
+      if (tabs.length === 0) {
+        const id = nextSaleId.current++;
+        const newTab = { id, name: `Venta ${id}`, cart: [], branchId: '' };
+        return { tabs: [newTab], activeId: newTab.id };
+      }
+
+      return {
+        tabs,
+        activeId: workspace.activeId === completedId ? tabs[0].id : workspace.activeId
+      };
+    });
+  };
 
 
 
@@ -174,6 +215,11 @@ const Sales = () => {
         alert('Selecciona la sucursal para esta venta.');
         return;
       }
+      if (cart.length === 0) {
+        alert('Agrega al menos un producto a la venta.');
+        return;
+      }
+      const completedSaleId = salesWorkspace.activeId;
       const payment = prompt("Ingrese el monto que pagó el cliente:");
       const paymentFloat = parseFloat(payment);
 
@@ -216,8 +262,7 @@ const Sales = () => {
         payment: response.paymentAmount || paymentFloat,
         change: response.changeAmount || (paymentFloat - calculateTotal()),
       });
-      setCart([]); // limpiar carrito
-      if (isGlobalAdmin) setSelectedBranchId('');
+      completeActiveSale(completedSaleId);
       setShowModal(true);
     } catch (err) {
       console.error(err);
@@ -232,6 +277,39 @@ const Sales = () => {
     <div className="p-6">
       <h1 className="text-xl font-bold mb-4">Pantalla de Ventas</h1>
 
+      <div className="mb-6 flex items-end gap-1 overflow-x-auto border-b border-base-300" role="tablist" aria-label="Ventas abiertas">
+        {salesWorkspace.tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={tab.id === salesWorkspace.activeId}
+            className={`min-w-32 border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              tab.id === salesWorkspace.activeId
+                ? 'border-primary text-primary'
+                : 'border-transparent text-base-content/65 hover:border-base-300 hover:text-base-content'
+            }`}
+            onClick={() => setSalesWorkspace((workspace) => ({ ...workspace, activeId: tab.id }))}
+          >
+            <span>{tab.name}</span>
+            {tab.cart.length > 0 && (
+              <span className="ml-2 text-xs text-base-content/60">
+                {tab.cart.length} artículo{tab.cart.length === 1 ? '' : 's'}
+              </span>
+            )}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm mb-1"
+          onClick={addSaleTab}
+          title="Iniciar otra venta"
+          aria-label="Iniciar otra venta"
+        >
+          <span aria-hidden="true" className="text-xl leading-none">+</span>
+        </button>
+      </div>
+
       {isGlobalAdmin && <label className="form-control mb-6 max-w-sm">
         <span className="label-text mb-1">Sucursal de la venta</span>
         <select
@@ -239,8 +317,13 @@ const Sales = () => {
           required
           value={selectedBranchId}
           onChange={(event) => {
-            setSelectedBranchId(event.target.value);
-            setCart([]);
+            const branchId = event.target.value;
+            setSalesWorkspace((workspace) => ({
+              ...workspace,
+              tabs: workspace.tabs.map((tab) => tab.id === workspace.activeId
+                ? { ...tab, branchId, cart: [] }
+                : tab)
+            }));
           }}
         >
           <option value="">Selecciona una sucursal</option>
