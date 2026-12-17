@@ -4,11 +4,19 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 export default function Navbar() {
-  const { currentUser, logout } = useAuth();
+  const {
+    currentUser,
+    activeBranch,
+    activeBranchId,
+    availableBranches,
+    setActiveBranchId,
+    logout
+  } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
   const [productsOpen, setProductsOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const canManageUsers = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
   const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
@@ -139,6 +147,12 @@ export default function Navbar() {
                   <li>
                     <Link to="/reports/sales" onClick={closeMenu}>
                       Reporte de ventas
+                    </Link>
+                  </li>
+
+                  <li>
+                    <Link to="/reports/sales/trend" onClick={closeMenu}>
+                      Tendencia de ventas
                     </Link>
                   </li>
 
@@ -291,25 +305,71 @@ export default function Navbar() {
             Configuración
           </Link>
         )}
+      </div>
 
-        {/* Usuario */}
-        <div className="border-t border-blue-400 lg:border-0 pt-3 lg:pt-0 lg:ml-2">
-          <span className="block px-3 py-2 text-sm font-medium">
-            {currentUser?.firstName || currentUser?.username}
-          </span>
-        </div>
-
-        {/* Cerrar sesión */}
+      <div className="relative ml-1 shrink-0">
         <button
           type="button"
-          className="btn btn-outline btn-sm text-white w-full lg:w-auto"
-          onClick={() => {
-            closeMenu();
-            logout();
-          }}
+          className="btn btn-ghost btn-square text-white"
+          aria-label="Opciones de cuenta"
+          aria-expanded={accountMenuOpen}
+          aria-haspopup="menu"
+          onClick={() => setAccountMenuOpen((open) => !open)}
         >
-          Cerrar sesión
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="12" cy="5" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="12" cy="19" r="1.8" />
+          </svg>
         </button>
+
+        {accountMenuOpen && (
+          <div className="absolute right-0 top-full z-[80] mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg border border-base-300 bg-base-100 p-4 text-base-content shadow-xl" role="menu">
+            <div className="mb-4 border-b border-base-300 pb-3">
+              <p className="text-xs font-semibold uppercase text-base-content/60">Sesión iniciada</p>
+              <p className="mt-1 truncate font-semibold" title={currentUser?.username}>
+                {[currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ') || currentUser?.username}
+              </p>
+              {currentUser?.username && <p className="truncate text-sm text-base-content/65">{currentUser.username}</p>}
+            </div>
+
+            {isGlobalAdmin ? (
+              <label className="form-control mb-4">
+                <span className="label-text mb-1">Cambio de sucursal</span>
+                <select
+                  className="select select-bordered select-sm w-full"
+                  aria-label="Cambio de sucursal"
+                  value={activeBranchId}
+                  onChange={(event) => setActiveBranchId(event.target.value)}
+                  disabled={availableBranches.length === 0}
+                >
+                  <option value="" disabled>Selecciona sucursal</option>
+                  {availableBranches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>{branch.name}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <div className="mb-4 text-sm">
+                <span className="text-base-content/65">Sucursal:</span>{' '}
+                <strong>{activeBranch?.name || 'Sin sucursal asignada'}</strong>
+              </div>
+            )}
+
+            <button
+              type="button"
+              role="menuitem"
+              className="btn btn-outline btn-error btn-sm w-full"
+              onClick={() => {
+                setAccountMenuOpen(false);
+                closeMenu();
+                logout();
+              }}
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        )}
       </div>
     </nav>
   );

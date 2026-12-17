@@ -6,7 +6,6 @@ import { getStatus } from '../services/statusService';
 import { getCylinder } from '../services/cylinderService';
 import { useAuth } from '../context/AuthContext';
 import { getCylinderTypes } from '../services/adminConfigService';
-import { getUserBranches } from '../services/userService';
 
 
   const CyInvent = () => {
@@ -14,13 +13,12 @@ import { getUserBranches } from '../services/userService';
     const [cyInvents, setCyInvents]             = useState([]);
     const [statusOptions, setStatusOptions]     = useState([]);
     const [cylinders, setCylinders]             = useState([]);
-    const [branches, setBranches]               = useState([]);
     const [cylinderTypes, setCylinderTypes]     = useState([]);
     const [loading, setLoading]                 = useState(true);
     const [error,   setError]                   = useState(null);
     const [currentCyInvent, setCurrentInvent]   = useState({ fraction:"", status:"", branch:null, cylinder:null});
     const [isEditing, setIsEditing]             = useState(false);
-    const { currentUser, currentBranch }        = useAuth();
+    const { currentUser, activeBranch, activeBranchId } = useAuth();
     const canManageInventory = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     
@@ -59,13 +57,6 @@ import { getUserBranches } from '../services/userService';
       });
     }, []);
 
-    useEffect(() => {
-      getUserBranches().then(setBranches).catch((err) => {
-        setError('No se pudieron cargar las sucursales');
-        console.error(err);
-      });
-    }, []);
-
     useEffect (() =>{
     const fetchCyInvents = async () =>{
         try{
@@ -83,13 +74,13 @@ import { getUserBranches } from '../services/userService';
     },[]);
 
     const openCreateModal = () =>{
-      setCurrentInvent({ fraction:"", status:"" ,user: currentUser,branch: currentBranch || null,cylinder:null});
+      setCurrentInvent({ fraction:"", status:"" ,user: currentUser,branch: activeBranch || null,cylinder:null});
         setIsEditing(false);
         document.getElementById("cyInvent_modal").showModal();
     };
 
     const openEditModal = (cyInvent) =>{
-      setCurrentInvent({...cyInvent,user: currentUser,branch: cyInvent.branch || currentBranch || null});
+      setCurrentInvent({...cyInvent,user: currentUser,branch: cyInvent.branch || activeBranch || null});
       setIsEditing(true);
       document.getElementById('cyInvent_modal').showModal();
     };
@@ -102,12 +93,13 @@ import { getUserBranches } from '../services/userService';
 
     const handleSubmit = async (e) =>{
             e.preventDefault();
-            if (!currentCyInvent.cylinder?.id || !currentCyInvent.branch?.id) return;
+          const branchForInventory = currentCyInvent.id ? currentCyInvent.branch : activeBranch;
+          if (!currentCyInvent.cylinder?.id || !branchForInventory?.id) return;
             try{
                 const inventoryToSave = {
                   ...(currentCyInvent.id ? { id: currentCyInvent.id } : {}),
                   cylinder: { id: currentCyInvent.cylinder.id },
-                  branch: { id: Number(currentCyInvent.branch.id) },
+                  branch: { id: Number(branchForInventory.id) },
                   user: currentUser ? { idUser: currentUser.id } : null,
                   status: currentCyInvent.status,
                   fraction: Number(currentCyInvent.fraction)
@@ -169,7 +161,7 @@ return (
           'REGISTRADO/EDITADO',
           'ACCIONES'
         ]}
-        data={cyInvents}
+        data={cyInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId))}
         renderRow={(cyInvent) => (
           <tr key={cyInvent.id} className="hover:bg-base-300">
             <td className="text-center">{cyInvent.id}</td>
@@ -278,33 +270,9 @@ return (
             </select>
           </div>
 
-          <div>
-            <label className="label">
-              <span className="label-text font-medium">Sucursal</span>
-            </label>
-            <select
-              className="select select-bordered w-full"
-              required
-              value={currentCyInvent.branch?.id || ""}
-              onChange={(e) => {
-                const selectedBranch =
-                  branches.find(
-                    branch => branch.id === Number(e.target.value)
-                  ) || null;
-
-                setCurrentInvent({
-                  ...currentCyInvent,
-                  branch: selectedBranch
-                });
-              }}
-            >
-              <option value="" disabled>-- Selecciona una sucursal --</option>
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
+          <div className="rounded border border-base-300 p-3 text-sm">
+            <span className="text-base-content/65">Sucursal de trabajo:</span>{' '}
+            <strong>{(isEditing ? currentCyInvent.branch : activeBranch)?.name || 'Selecciona una sucursal arriba'}</strong>
           </div>
 
           <div>

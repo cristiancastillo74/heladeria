@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { deleteExpense, getExpenses, getTypeExpenses, saveExpense } from '../services/expenseService';
 import PaginatedTable from '../component/PaginatedTable';
-import { AddIcon, DeleteIcon } from '../assets/icons';
+import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import AuditLogButton from '../component/AuditLogButton';
 import { useAuth } from '../context/AuthContext';
-import { getUserBranches } from '../services/userService';
 
 const getTodayForInput = () => {
   const today = new Date();
@@ -22,11 +21,10 @@ const Expenses = () => {
     const [currentExpense, setCurrentExpense]           = useState({descripcion:'', amount:0, user:null, branch:null});
     const [isEditing, setIsEditing]                     = useState(false);
     const [saveError, setSaveError]                     = useState('');
-    const { currentUser, currentBranch }                = useAuth();
+    const { currentUser, activeBranch, activeBranchId } = useAuth();
     const canManageExpenses = ['ADMIN_GLOBAL'].includes(currentUser?.role);
     const canViewAudit = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
     const [typeExpenseOptions, setTypeExpenseOptions]   = useState([]);
-    const [branches, setBranches]                     = useState([]);
 
     useEffect(() => {
         const fetchExpenses = async () =>{
@@ -58,12 +56,10 @@ const Expenses = () => {
           fetchTypeExpenses();
         }, []);
 
-        useEffect(() => {
-            getUserBranches().then(setBranches).catch((err) => {
-                setIsError('No se pudieron cargar las sucursales');
-                console.error(err);
-            });
-        }, []);
+      const visibleExpenses = useMemo(() => {
+        if (!activeBranchId) return currentUser?.role === 'ADMIN_GLOBAL' ? [] : expense;
+        return expense.filter((item) => String(item.branch?.id) === String(activeBranchId));
+      }, [expense, activeBranchId, currentUser?.role]);
 
     const openCreateModal = () => {
         setCurrentExpense({
@@ -72,17 +68,34 @@ const Expenses = () => {
             typeExpense: '',
             expenseDate: getTodayForInput(),
             user: currentUser,
-            branch: currentBranch || (branches.length === 1 ? branches[0] : null)
+            branch: activeBranch || null
         });
         setSaveError('');
         setIsEditing(false);
         document.getElementById('save_modal').showModal();
     };
 
+      const openEditModal = (expenseItem) => {
+        setCurrentExpense({
+          ...expenseItem,
+          amount: String(expenseItem.amount ?? ''),
+          expenseDate: expenseItem.expenseDate || expenseItem.createdAt?.slice(0, 10) || '',
+          branch: expenseItem.branch || null
+        });
+        setSaveError('');
+        setIsEditing(true);
+        document.getElementById('save_modal').showModal();
+      };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setSaveError('');
         try{
+          const branchForExpense = currentExpense.id ? currentExpense.branch : activeBranch;
+          if (!branchForExpense?.id) {
+            setSaveError('Selecciona una sucursal de trabajo en la barra superior.');
+            return;
+          }
             const expenseToSave = {
                 ...(currentExpense.id ? { id: currentExpense.id } : {}),
                 descripcion: currentExpense.descripcion.trim(),
@@ -90,13 +103,13 @@ const Expenses = () => {
                 typeExpense: currentExpense.typeExpense,
                 ...(canManageExpenses ? { expenseDate: currentExpense.expenseDate } : {}),
                 user: currentUser ? { idUser: currentUser.id } : null,
-                branch: currentExpense.branch ? { id: Number(currentExpense.branch.id) } : null
+                branch: { id: Number(branchForExpense.id) }
             };
             await saveExpense(expenseToSave);
             const update = await getExpenses();
             setExpense(update);
             document.getElementById('save_modal').close();
-            setCurrentExpense({descripcion:'', amount:'', typeExpense:'', user: currentUser, branch: currentBranch});
+            setCurrentExpense({descripcion:'', amount:'', typeExpense:'', user: currentUser, branch: activeBranch});
         }catch(error){
             console.error('Error al registrar gasto:', error.response?.data || error.message);
             const responseMessage = error.response?.data;
@@ -174,7 +187,7 @@ return (
               'FECHA REGISTRO',
               'FECHA MODIFICACIÓN'
             ]}
-        data={expense}
+        data={visibleExpenses}
         renderRow={(ex) => (
           <tr key={ex.id} className="hover:bg-base-300">
             <td className="text-center">{ex.id}</td>
@@ -195,6 +208,15 @@ return (
               <td>
                 <div className="flex justify-center">
                   {canManageExpenses && (
+                    <>
+                    <button
+                      className="btn btn-outline btn-warning btn-sm"
+                      title="Editar gasto"
+                      aria-label="Editar gasto"
+                      onClick={() => openEditModal(ex)}
+                    >
+                      <EditIcon className="w-5 h-5 text-current" />
+                    </button>
                     <button
                       className="btn btn-outline btn-error btn-sm"
                       title="Eliminar gasto"
@@ -203,6 +225,7 @@ return (
                     >
                       <DeleteIcon className="w-5 h-5 text-current" />
                     </button>
+                    </>
                   )}
                 </div>
               </td>
@@ -245,6 +268,16 @@ return (
                 targetLabel={ex.descripcion}
               />
               {canManageExpenses && (
+                <>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-warning btn-sm"
+                  title="Editar gasto"
+                  aria-label="Editar gasto"
+                  onClick={() => openEditModal(ex)}
+                >
+                  <EditIcon className="h-5 w-5" />
+                </button>
                 <button
                   type="button"
                   className="btn btn-outline btn-error btn-sm"
@@ -254,6 +287,7 @@ return (
                 >
                   <DeleteIcon className="h-5 w-5" />
                 </button>
+                </>
               )}
             </div>
           </article>
@@ -370,35 +404,9 @@ return (
             </div>
           )}
 
-          <div>
-            <label className="label">
-              <span className="label-text">Sucursal</span>
-            </label>
-            <select
-              className="select select-bordered w-full"
-              required
-              value={currentExpense.branch?.id || ''}
-              onChange={(e) => {
-                const selectedBranch = branches.find(
-                  (branch) => branch.id === Number(e.target.value)
-                ) || null;
-
-                setCurrentExpense((current) => ({
-                  ...current,
-                  branch: selectedBranch
-                }));
-              }}
-            >
-              <option value="" disabled>
-                -- Selecciona una sucursal --
-              </option>
-
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
+          <div className="rounded border border-base-300 p-3 text-sm">
+            <span className="text-base-content/65">Sucursal de trabajo:</span>{' '}
+            <strong>{(isEditing ? currentExpense.branch : activeBranch)?.name || 'Selecciona una sucursal arriba'}</strong>
           </div>
 
           {saveError && (
@@ -415,7 +423,7 @@ return (
             </p>
             <p>
               <strong>Sucursal seleccionada:</strong>{' '}
-              {currentExpense.branch?.name || 'Selecciona una sucursal'}
+              {(isEditing ? currentExpense.branch : activeBranch)?.name || 'Selecciona una sucursal arriba'}
             </p>
           </div>
 

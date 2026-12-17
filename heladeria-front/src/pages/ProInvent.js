@@ -3,20 +3,18 @@ import { deleteProInvent, getProInvents, saveProInvent } from '../services/proIn
 import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon, SaveIcon } from '../assets/icons';
 import { getProducts } from '../services/productService';
-import { getUserBranches } from '../services/userService';
 import { useAuth } from '../context/AuthContext';
 
 const ProInvent = () => {
 
     const [proInvents, setProInvents]                   = useState([]);
     const [products, setProducts]                       = useState([]);
-    const [branches, setBranches]                       = useState([]);
     const [loading, setLoading]                         = useState(true);
     const [error, setError]                             = useState(null);
     const [isEditing, setIsEditing]                     = useState(false);
     const [addToExisting, setAddToExisting]             = useState(false);
     const [currentProInvent, setCurrentProInvent]       = useState({ product: null, stock: "" ,user:null, branch:null});
-    const {currentUser, currentBranch}                  = useAuth();
+    const {currentUser, activeBranch, activeBranchId}    = useAuth();
     const canManageInventory = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
     const [confirmDeleteId, setConfirmDeleteId]         = useState(null);
 
@@ -47,15 +45,8 @@ const ProInvent = () => {
         };fetchProducts();
     },[]);
 
-    useEffect(() => {
-        getUserBranches().then(setBranches).catch((err) => {
-            console.error('Error al cargar sucursales:', err);
-            setError('No se pudieron cargar las sucursales');
-        });
-    }, []);
-
     const openCreateModal = () => {
-        setCurrentProInvent({ product: null, stock: "", branch: currentBranch || null });
+      setCurrentProInvent({ product: null, stock: "", branch: activeBranch || null });
       setAddToExisting(false);
         setIsEditing(false);
         document.getElementById("pro_invent_modal").showModal();
@@ -64,7 +55,7 @@ const ProInvent = () => {
     const openEditModal = (proInvents) => {
         setCurrentProInvent({
             ...proInvents,
-            branch: proInvents.branch || currentBranch || null
+            branch: proInvents.branch || activeBranch || null
         });
         setIsEditing(true);
         document.getElementById("pro_invent_modal").showModal();
@@ -73,12 +64,13 @@ const ProInvent = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!currentProInvent.product?.id || !currentProInvent.branch?.id) return;
+        const branchForInventory = currentProInvent.id ? currentProInvent.branch : activeBranch;
+        if (!currentProInvent.product?.id || !branchForInventory?.id) return;
         try{
             await saveProInvent({
                 ...(currentProInvent.id ? { id: currentProInvent.id } : {}),
                 product: { id: currentProInvent.product.id },
-                branch: { id: Number(currentProInvent.branch.id) },
+                branch: { id: Number(branchForInventory.id) },
                 stock: Number(currentProInvent.stock)
             }, !isEditing && addToExisting);
             const update = await getProInvents();
@@ -129,7 +121,7 @@ return (
       <PaginatedTable
         columns={['ID', 'PRODUCTO', 'EXISTENCIA', 'SUCURSAL', 'ACCIONES']}
         auditType="ProductInventoryController:helados-productInventory"
-        data={proInvents}
+        data={proInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId))}
         renderRow={(proInvent) => (
           <tr key={proInvent.id} className="hover:bg-base-300">
             <td className="text-center">{proInvent.id}</td>
@@ -240,38 +232,9 @@ return (
             </select>
           </div>
 
-          {/* Sucursal */}
-          <div>
-            <label className="label">
-              <span className="label-text font-medium">Sucursal</span>
-            </label>
-
-            <select
-              className="select select-bordered w-full"
-              required
-              value={currentProInvent.branch?.id || ''}
-              onChange={(e) => {
-                const selectedBranch =
-                  branches.find(
-                    branch => branch.id === Number(e.target.value)
-                  ) || null;
-
-                setCurrentProInvent(current => ({
-                  ...current,
-                  branch: selectedBranch
-                }));
-              }}
-            >
-              <option value="" disabled>
-                Selecciona una sucursal
-              </option>
-
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
+          <div className="rounded border border-base-300 p-3 text-sm">
+            <span className="text-base-content/65">Sucursal de trabajo:</span>{' '}
+            <strong>{(isEditing ? currentProInvent.branch : activeBranch)?.name || 'Selecciona una sucursal arriba'}</strong>
           </div>
 
           {/* Cantidad */}
@@ -318,7 +281,7 @@ return (
 
             <p>
               <strong>Sucursal seleccionada:</strong>{' '}
-              {currentProInvent.branch?.name || 'Selecciona una sucursal'}
+              {(isEditing ? currentProInvent.branch : activeBranch)?.name || 'Selecciona una sucursal arriba'}
             </p>
           </div>
 

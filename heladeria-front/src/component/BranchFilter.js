@@ -1,22 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { getUserBranches } from '../services/userService';
+import React, { useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
 
 export default function BranchFilter({ value, onChange }) {
-  const [branches, setBranches] = useState([]);
+  const { activeBranchId, activeBranch } = useAuth();
 
   useEffect(() => {
-    getUserBranches().then(setBranches).catch((error) => {
-      console.error('No se pudieron cargar las sucursales del filtro:', error);
-    });
-  }, []);
+    if (activeBranchId !== undefined && String(value ?? '') !== String(activeBranchId ?? '')) {
+      onChange?.(activeBranchId || '');
+    }
+  }, [activeBranchId]);
 
   return (
-    <label className="form-control min-w-48">
-      <span className="label-text mb-1">Sucursal</span>
-      <select className="select select-bordered" value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Todas las sucursales</option>
-        {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-      </select>
-    </label>
+    <div className="form-control min-w-0">
+      <span className="label-text mb-1">Sucursal de trabajo</span>
+      <p className="flex min-h-12 items-center rounded border border-base-300 px-3 text-sm">
+        {activeBranch?.name || (activeBranchId ? `Sucursal ${activeBranchId}` : 'Selecciona una sucursal arriba')}
+      </p>
+    </div>
   );
 }

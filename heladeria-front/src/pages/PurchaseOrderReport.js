@@ -4,9 +4,9 @@ import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { AddIcon, DeleteIcon, EditIcon, ExcelIcon, PdfIcon } from '../assets/icons';
-import { getUserBranches } from '../services/userService';
 import { API_URL } from '../config/api';
 import AuditLogButton from '../component/AuditLogButton';
+import { useAuth } from '../context/AuthContext';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 const dateLabel = (value) => value ? new Date(value).toLocaleString('es-SV') : '';
@@ -16,8 +16,8 @@ const calculateVat = (subtotal) => Math.round((subtotal * VAT_RATE + Number.EPSI
 export default function PurchaseOrderReport({ type }) {
   const isIceCream = type === 'ICE_CREAM';
   const title = isIceCream ? 'Pedido de helados' : 'Pedido de productos';
-  const [branches, setBranches] = useState([]);
-  const [branchId, setBranchId] = useState('');
+  const { activeBranchId, activeBranch, availableBranches } = useAuth();
+  const [branchId, setBranchId] = useState(activeBranchId || '');
   const [candidates, setCandidates] = useState([]);
   const [selectedItems, setSelectedItems] = useState([]);
   const [savedOrders, setSavedOrders] = useState([]);
@@ -34,6 +34,7 @@ export default function PurchaseOrderReport({ type }) {
   ), [selectedItems]);
   const vat = includePrices ? calculateVat(total) : 0;
   const totalWithVat = total + vat;
+  const visibleSavedOrders = savedOrders.filter((order) => String(order.branchId) === String(branchId));
 
   const loadOrders = async () => {
     const response = await axios.get(`${API_URL}/api/purchase-orders/${type}`);
@@ -53,11 +54,7 @@ export default function PurchaseOrderReport({ type }) {
   };
 
   useEffect(() => {
-    Promise.all([getUserBranches(), loadOrders()])
-      .then(([branchList]) => {
-        setBranches(branchList);
-        if (branchList.length === 1) setBranchId(String(branchList[0].id));
-      })
+    loadOrders()
       .catch((requestError) => {
         setError(requestError.response?.data?.message || 'No se pudo cargar el módulo de pedidos.');
       })
@@ -74,21 +71,20 @@ export default function PurchaseOrderReport({ type }) {
     });
   }, [branchId, type]);
 
+  useEffect(() => {
+    if (!currentOrderId && selectedItems.length === 0) {
+      setBranchId(activeBranchId || '');
+    }
+  }, [activeBranchId, currentOrderId, selectedItems.length]);
+
   const startNewOrder = () => {
     setCurrentOrderId(null);
+    setBranchId(activeBranchId || '');
     setSelectedItems([]);
     setOrderTitle('');
     setIncludePrices(true);
     setError('');
     setNotice('');
-  };
-
-  const selectBranch = (value) => {
-    setCurrentOrderId(null);
-    setSelectedItems([]);
-    setOrderTitle('');
-    setIncludePrices(true);
-    setBranchId(value);
   };
 
   const addItem = (candidate) => {
@@ -217,7 +213,7 @@ export default function PurchaseOrderReport({ type }) {
   const exportPdf = () => {
     if (!selectedItems.length) return setError('Agrega artículos antes de exportar.');
     const doc = new jsPDF('p', 'mm', 'a4');
-    const branchName = branches.find((branch) => String(branch.id) === String(branchId))?.name || '';
+    const branchName = activeBranch?.name || '';
     doc.setFontSize(18);
     doc.text(orderTitle.trim() || title, 14, 18);
     doc.setFontSize(11);
@@ -268,13 +264,15 @@ export default function PurchaseOrderReport({ type }) {
       {notice && <div className="alert alert-success mb-4" role="status">{notice}</div>}
 
       <section className="mb-6 grid grid-cols-1 gap-4 border-b border-base-300 pb-6 sm:grid-cols-3">
-        <label className="form-control">
-          <span className="label-text mb-1">Sucursal</span>
-          <select className="select select-bordered" value={branchId} onChange={(event) => selectBranch(event.target.value)}>
-            <option value="">Selecciona una sucursal</option>
-            {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-          </select>
-        </label>
+        <div className="form-control min-w-0">
+          <span className="label-text mb-1">Sucursal del pedido</span>
+          <p className="flex min-h-12 items-center rounded border border-base-300 px-3">
+            {availableBranches.find((branch) => String(branch.id) === String(branchId))?.name || activeBranch?.name || 'Selecciona una sucursal arriba'}
+          </p>
+          {branchId && activeBranchId && String(branchId) !== String(activeBranchId) && (
+            <span className="mt-1 text-xs text-warning">Este borrador conserva la sucursal donde se inició.</span>
+          )}
+        </div>
         <label className="form-control sm:col-span-2">
           <span className="label-text mb-1">Nombre del pedido</span>
           <input className="input input-bordered" value={orderTitle} placeholder={title} onChange={(event) => setOrderTitle(event.target.value)} />
@@ -346,10 +344,10 @@ export default function PurchaseOrderReport({ type }) {
 
       <section className="mt-10 border-t border-base-300 pt-5">
         <h2 className="mb-3 text-lg font-semibold">Reportes guardados</h2>
-        {savedOrders.length ? <div className="overflow-x-auto">
+        {visibleSavedOrders.length ? <div className="overflow-x-auto">
           <table className="table table-zebra">
             <thead><tr><th>Reporte</th><th>Sucursal</th><th>Actualizado</th><th>Líneas</th><th>Precios</th><th>Acciones</th></tr></thead>
-            <tbody>{savedOrders.map((order) => <tr key={order.id}>
+            <tbody>{visibleSavedOrders.map((order) => <tr key={order.id}>
               <td>{order.title}</td><td>{order.branchName}</td><td>{dateLabel(order.updatedAt)}</td>
               <td>{order.items.length}</td><td>{order.includePrices ? 'Incluidos' : 'Ocultos'}</td>
               <td className="whitespace-nowrap">

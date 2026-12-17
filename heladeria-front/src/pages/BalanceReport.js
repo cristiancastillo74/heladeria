@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Card from '../component/ui/Card';
 import Button from '../component/ui/Button';
 import Input from '../component/ui/Input';
@@ -58,6 +58,10 @@ export default function BalanceReport() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (branchId) fetchReport();
+  }, [branchId]);
 
   // 🧾 Función para exportar a PDF sin romper estilos originales
   const exportToPDF = async () => {

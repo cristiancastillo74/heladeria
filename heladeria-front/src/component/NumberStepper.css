@@ -1,0 +1,73 @@
+.number-stepper-field {
+  display: grid;
+  gap: 8px;
+  min-width: 144px;
+}
+
+.number-stepper-label {
+  color: #1e293b;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.number-stepper {
+  display: flex;
+  width: 100%;
+  height: 64px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  background: #fff;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.number-stepper:focus-within {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgb(59 130 246 / 16%);
+}
+
+.number-stepper-button {
+  flex: 0 0 56px;
+  height: 100%;
+  border: 0;
+  background: #f1f5f9;
+  color: #1e293b;
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.number-stepper-button:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.number-stepper-button:active:not(:disabled) {
+  background: #cbd5e1;
+}
+
+.number-stepper-button:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.number-stepper-input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #0f172a;
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.number-stepper-input::-webkit-outer-spin-button,
+.number-stepper-input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}

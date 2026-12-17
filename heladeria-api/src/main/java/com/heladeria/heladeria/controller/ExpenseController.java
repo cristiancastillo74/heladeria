@@ -55,8 +55,8 @@ public class ExpenseController {
     @PostMapping("/expenses")
     public Expense guardarExpense(@RequestBody Expense expense, Authentication authentication){
         User actor = getActor(authentication);
-        if (expense.getId() != null && actor.getRole() == Role.EMPLOYEE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Los empleados solo pueden registrar gastos nuevos");
+        if (expense.getId() != null && !isGlobalAdmin(actor)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo ADMIN_GLOBAL puede editar gastos");
         }
         if (expense.getId() != null) {
             findManageableExpense(expense.getId(), actor);

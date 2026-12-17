@@ -1,30 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { getUserBranches } from '../services/userService';
 import { API_URL } from '../config/api';
+import { useAuth } from '../context/AuthContext';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 
 export default function Dashboard() {
-  const [branches, setBranches] = useState([]);
-  const [branchId, setBranchId] = useState('');
+  const { activeBranchId, activeBranch } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    getUserBranches().then(setBranches).catch((requestError) => {
-      console.error('Error al cargar sucursales:', requestError);
-    });
-  }, []);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
     axios.get(`${API_URL}/api/dashboard`, {
-      params: { branchId: branchId || undefined }
+      params: { branchId: activeBranchId || undefined }
     }).then((response) => {
       if (active) setData(response.data);
     }).catch((requestError) => {
@@ -33,7 +26,7 @@ export default function Dashboard() {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [branchId]);
+  }, [activeBranchId]);
 
   const topProducts = data?.bestSellingProducts || [];
   const leastProducts = data?.leastSellingProducts || [];
@@ -46,13 +39,7 @@ export default function Dashboard() {
           <p className="text-xs font-bold uppercase tracking-widest text-primary">Resumen ejecutivo</p>
           <h1 className="mt-1 text-3xl font-semibold">Dashboard</h1>
         </div>
-        <label className="form-control min-w-52">
-          <span className="label-text mb-1">Sucursal</span>
-          <select className="select select-bordered" value={branchId} onChange={(event) => setBranchId(event.target.value)}>
-            <option value="">Todas las sucursales</option>
-            {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-          </select>
-        </label>
+        {activeBranch && <p className="text-sm text-base-content/65">Sucursal: <strong>{activeBranch.name}</strong></p>}
       </header>
 
       {error && <div className="alert alert-error mb-5" role="alert">{error}</div>}

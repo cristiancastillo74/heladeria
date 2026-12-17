@@ -4,7 +4,7 @@ import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { PdfIcon } from '../assets/icons';
 import { API_URL } from '../config/api';
-import { getUserBranches } from '../services/userService';
+import { useAuth } from '../context/AuthContext';
 
 const VAT_RATE = 0.13;
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
@@ -23,9 +23,8 @@ const getOrderTotals = (order) => {
 };
 
 export default function PurchaseOrdersOverview() {
-  const [branches, setBranches] = useState([]);
+  const { activeBranchId, activeBranch } = useAuth();
   const [orders, setOrders] = useState([]);
-  const [branchId, setBranchId] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [selectedOrderKeys, setSelectedOrderKeys] = useState([]);
@@ -37,12 +36,10 @@ export default function PurchaseOrdersOverview() {
       setLoading(true);
       setError('');
       try {
-        const [branchList, productOrders, iceCreamOrders] = await Promise.all([
-          getUserBranches(),
+        const [productOrders, iceCreamOrders] = await Promise.all([
           axios.get(`${API_URL}/api/purchase-orders/PRODUCT`),
           axios.get(`${API_URL}/api/purchase-orders/ICE_CREAM`)
         ]);
-        setBranches(branchList);
         setOrders([
           ...productOrders.data.map((order) => ({ ...order, type: 'PRODUCT' })),
           ...iceCreamOrders.data.map((order) => ({ ...order, type: 'ICE_CREAM' }))
@@ -56,11 +53,15 @@ export default function PurchaseOrdersOverview() {
     load();
   }, []);
 
+  useEffect(() => {
+    setSelectedOrderKeys([]);
+  }, [activeBranchId]);
+
   const filteredOrders = useMemo(() => orders.filter((order) => {
-    const matchesBranch = !branchId || String(order.branchId) === branchId;
+    const matchesBranch = !activeBranchId || String(order.branchId) === String(activeBranchId);
     const matchesType = typeFilter === 'ALL' || order.type === typeFilter;
     return matchesBranch && matchesType;
-  }), [orders, branchId, typeFilter]);
+  }), [orders, activeBranchId, typeFilter]);
 
   const pricedOrdersTotals = filteredOrders.reduce((totals, order) => {
     const orderTotals = getOrderTotals(order);
@@ -72,7 +73,7 @@ export default function PurchaseOrdersOverview() {
     };
   }, { subtotal: 0, vat: 0, total: 0 });
 
-  const selectedOrders = orders.filter((order) =>
+  const selectedOrders = filteredOrders.filter((order) =>
     selectedOrderKeys.includes(`${order.type}-${order.id}`)
   );
   const combinedSubtotal = selectedOrders.reduce((sum, order) =>
@@ -145,13 +146,10 @@ export default function PurchaseOrdersOverview() {
       {error && <div className="alert alert-error mb-4" role="alert">{error}</div>}
 
       <section className="mb-5 grid grid-cols-1 gap-3 border-b border-base-300 pb-5 sm:grid-cols-2">
-        <label className="form-control min-w-0">
-          <span className="label-text mb-1">Sucursal</span>
-          <select className="select select-bordered w-full" value={branchId} onChange={(event) => setBranchId(event.target.value)}>
-            <option value="">Todas las sucursales</option>
-            {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-          </select>
-        </label>
+        <div className="form-control min-w-0">
+          <span className="label-text mb-1">Sucursal de trabajo</span>
+          <p className="flex min-h-12 items-center rounded border border-base-300 px-3">{activeBranch?.name || 'Selecciona una sucursal arriba'}</p>
+        </div>
         <label className="form-control min-w-0">
           <span className="label-text mb-1">Tipo de pedido</span>
           <select className="select select-bordered w-full" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>

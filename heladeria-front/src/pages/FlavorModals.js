@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { getSaleCyInventDisponibles } from "../services/cyInventService";
 import { getSaleProInvents } from "../services/proInventService";
+import NumberStepper from "../component/NumberStepper";
 
 
 const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAdmin = false }) => {
@@ -173,6 +174,9 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
         <div className="flex-1">
           {visibleSelections.map((sel, index) => {
             const selection = sel || { cylinderId: null, balls: 1 };
+            const otherBalls = selections.reduce((sum, currentSelection, selectionIndex) =>
+              selectionIndex === index ? sum : sum + (Number(currentSelection.balls) || 0), 0);
+            const maxBallsForSelection = Math.max(1, requiredBalls - otherBalls);
 
             return (
               <div key={index} className="mb-6 flex gap-4 items-end">
@@ -221,24 +225,14 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
                   </select>
                 </div>
 
-                {/* Cantidad de bolas */}
-                <div>
-                  <label className="block text-lg font-semibold mb-2 text-gray-700">
-                    Bolas
-                  </label>
-
-                  <input
-                    type="number"
-                    min="1"
-                    max={requiredBalls}
-                    value={selection.balls ?? ''}
-                    onChange={(e) => {
-                      handleBallsChange(index, e.target.value);
-                    }}
-                    className="border border-gray-300 rounded-lg px-3 py-3 w-28 text-xl text-center"
-                    style={{ fontSize: '20px' }}
-                  />
-                </div>
+                <NumberStepper
+                  label="Bolas"
+                  value={selection.balls ?? ''}
+                  min={1}
+                  max={maxBallsForSelection}
+                  step={1}
+                  onChange={(value) => handleBallsChange(index, value)}
+                />
 
               </div>
             );

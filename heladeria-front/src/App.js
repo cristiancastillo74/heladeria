@@ -11,6 +11,7 @@ import CyInvent from './pages/CyInvent';
 import Sales from './pages/Sales';
 import ProInvent from './pages/ProInvent';
 import SalesReport from './pages/SalesReport';
+import SalesTrendReport from './pages/SalesTrendReport';
 import BalanceReport from './pages/BalanceReport';
 import ProductReport from './pages/ProductReport';
 import CylinderReport from './pages/CyliderReport';
@@ -65,6 +66,12 @@ function GlobalDashboardRoute() {
   return <Dashboard />;
 }
 
+function GlobalSalesTrendRoute() {
+  const { currentUser } = useAuth();
+  if (currentUser?.role !== 'ADMIN_GLOBAL') return <Navigate to="/sales" replace />;
+  return <SalesTrendReport />;
+}
+
 function GlobalPurchaseOrderRoute({ type }) {
   const { currentUser } = useAuth();
   if (currentUser?.role !== 'ADMIN_GLOBAL') return <Navigate to="/sales" replace />;
@@ -98,6 +105,7 @@ function App() {
           <Route element={<ProtectedLayout />}>
             <Route path="/" element={<GlobalDashboardRoute />} />
             <Route path="/reports/sales" element={<SalesReport />} />
+            <Route path="/reports/sales/trend" element={<GlobalSalesTrendRoute />} />
             <Route path="/reports/balance" element={<BalanceReport />} />
             <Route path="/reports/products" element={<ProductReport />} />
             <Route path="/reports/cylinders" element={<CylinderReport />} />

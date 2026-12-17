@@ -4,7 +4,6 @@ import axios from 'axios';
 import { DeleteIcon, EditIcon } from '../assets/icons';
 import { useAuth } from '../context/AuthContext';
 import { deleteSale, getSalesHistory } from '../services/saleService';
-import { getUserBranches } from '../services/userService';
 import { API_URL } from '../config/api';
 import AuditLogButton from '../component/AuditLogButton';
 
@@ -12,12 +11,11 @@ const currency = (amount) => `$${Number(amount || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : '—';
 
 export default function SalesHistory() {
-  const { currentUser } = useAuth();
+  const { currentUser, activeBranchId, activeBranch } = useAuth();
   const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
   const canViewAudit = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
 
-  const [branches, setBranches] = useState([]);
-  const [branchId, setBranchId] = useState('');
+  const branchId = activeBranchId || '';
   const [sales, setSales] = useState([]);
   const [selectedSale, setSelectedSale] = useState(null);
   const [editingSale, setEditingSale] = useState(null);
@@ -58,27 +56,6 @@ export default function SalesHistory() {
       loadSales();
       return;
     }
-
-    getUserBranches()
-      .then((branchList) => {
-        setBranches(branchList);
-
-        if (branchList.length === 1) {
-          setBranchId(String(branchList[0].id));
-        } else {
-          setLoading(false);
-        }
-      })
-      .catch((requestError) => {
-        setError(
-          requestError.response?.data?.message ||
-          'No se pudieron cargar las sucursales.'
-        );
-        setLoading(false);
-      });
-  }, [isGlobalAdmin]);
-
-  useEffect(() => {
     if (isGlobalAdmin && branchId) {
       loadSales(branchId);
     }
@@ -308,30 +285,10 @@ export default function SalesHistory() {
 
           <p className="mt-1 text-sm text-base-content/65">
             {isGlobalAdmin
-              ? 'Consulta las ventas de la sucursal seleccionada.'
+              ? `Consulta las ventas de ${activeBranch?.name || 'la sucursal activa'}.`
               : 'Consulta las ventas registradas por tu usuario.'}
           </p>
         </div>
-
-        {isGlobalAdmin && (
-          <label className="form-control min-w-56">
-            <span className="label-text mb-1">Sucursal</span>
-
-            <select
-              className="select select-bordered"
-              value={branchId}
-              onChange={(event) => setBranchId(event.target.value)}
-            >
-              <option value="">Selecciona una sucursal</option>
-
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </header>
 
       {error && (
@@ -352,7 +309,7 @@ export default function SalesHistory() {
         </p>
       ) : isGlobalAdmin && !branchId ? (
         <p className="border border-dashed border-base-300 py-12 text-center text-base-content/60">
-          Selecciona una sucursal para consultar las ventas.
+          Selecciona una sucursal de trabajo en la barra superior para consultar las ventas.
         </p>
       ) : (
         <>

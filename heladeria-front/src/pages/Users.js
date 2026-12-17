@@ -23,7 +23,7 @@ const roleLabels = {
 };
 
 export default function Users() {
-	const { currentUser } = useAuth();
+	const { currentUser, activeBranchId } = useAuth();
 	const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
 	const [users, setUsers] = useState([]);
 	const [roles, setRoles] = useState([]);
@@ -63,7 +63,7 @@ export default function Users() {
 		setForm({
 			...emptyForm,
 			role: roles[0] || '',
-			branchId: isGlobalAdmin ? '' : String(branches[0]?.id || ''),
+			branchId: isGlobalAdmin ? '' : String(activeBranchId || branches[0]?.id || ''),
 			canViewInventory: false
 		});
 	};
@@ -174,15 +174,15 @@ export default function Users() {
 						<td>{user.branchName || 'Global'}</td>
 						<td>{user.phone || '—'}</td>
 						<td className="whitespace-nowrap">
-							<button className="btn btn-ghost btn-sm" title="Editar usuario" onClick={() => {
+							<button className="btn btn-outline btn-warning btn-sm" title="Editar usuario" aria-label="Editar usuario" onClick={() => {
 								openEdit(user);
 								document.getElementById('user_form_modal')?.showModal();
 							}}>
-								<EditIcon className="h-4 w-4" />
+								<EditIcon className="h-5 w-5" />
 							</button>
 							{user.id !== currentUser?.id && (
-								<button className="btn btn-ghost btn-sm text-error" title="Eliminar usuario" onClick={() => setPendingDelete(user)}>
-									<DeleteIcon className="h-4 w-4" />
+								<button className="btn btn-outline btn-error btn-sm" title="Eliminar usuario" aria-label="Eliminar usuario" onClick={() => setPendingDelete(user)}>
+									<DeleteIcon className="h-5 w-5" />
 								</button>
 							)}
 						</td>
@@ -213,7 +213,7 @@ export default function Users() {
 						<label className="form-control"><span className="label-text mb-1">Días de trabajo</span><input className="input input-bordered" value={form.workDays} onChange={(event) => setForm({ ...form, workDays: event.target.value })} /></label>
 						<label className="form-control">
 							<span className="label-text mb-1">Rol</span>
-							  <select className="select select-bordered" required disabled={editingUserId === currentUser?.id} value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value, branchId: event.target.value === 'ADMIN_GLOBAL' ? '' : form.branchId })}>
+							  <select className="select select-bordered" required disabled={editingUserId === currentUser?.id} value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value, branchId: event.target.value === 'ADMIN_GLOBAL' ? '' : (form.branchId || String(activeBranchId || '')) })}>
 								<option value="" disabled>Selecciona un rol</option>
 								{roles.map((role) => <option key={role} value={role}>{roleLabels[role] || role}</option>)}
 							</select>
