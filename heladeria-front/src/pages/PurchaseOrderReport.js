@@ -10,6 +10,8 @@ import AuditLogButton from '../component/AuditLogButton';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 const dateLabel = (value) => value ? new Date(value).toLocaleString('es-SV') : '';
+const VAT_RATE = 0.13;
+const calculateVat = (subtotal) => Math.round((subtotal * VAT_RATE + Number.EPSILON) * 100) / 100;
 
 export default function PurchaseOrderReport({ type }) {
   const isIceCream = type === 'ICE_CREAM';
@@ -30,6 +32,8 @@ export default function PurchaseOrderReport({ type }) {
   const total = useMemo(() => selectedItems.reduce(
     (sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 0), 0
   ), [selectedItems]);
+  const vat = includePrices ? calculateVat(total) : 0;
+  const totalWithVat = total + vat;
 
   const loadOrders = async () => {
     const response = await axios.get(`${API_URL}/api/purchase-orders/${type}`);
@@ -180,7 +184,8 @@ export default function PurchaseOrderReport({ type }) {
     }
   };
 
-  const exportRows = () => selectedItems.map((item) => {
+  const exportRows = () => {
+    const rows = selectedItems.map((item) => {
     const row = {
       Artículo: item.name,
       Existencia: `${Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} ${item.unit}`,
@@ -188,10 +193,18 @@ export default function PurchaseOrderReport({ type }) {
     };
     if (includePrices) {
       row['Precio unitario'] = Number(item.unitPrice || 0);
-      row['Total'] = Number(item.unitPrice || 0) * Number(item.quantity || 0);
+      row['Subtotal'] = Number(item.unitPrice || 0) * Number(item.quantity || 0);
     }
     return row;
   });
+    if (includePrices) {
+      rows.push({ Artículo: '', Existencia: '', 'Cantidad a pedir': '', 'Precio unitario': '', Subtotal: '' });
+      rows.push({ Artículo: 'Subtotal', Existencia: '', 'Cantidad a pedir': '', 'Precio unitario': '', Subtotal: total });
+      rows.push({ Artículo: 'IVA (13%)', Existencia: '', 'Cantidad a pedir': '', 'Precio unitario': '', Subtotal: vat });
+      rows.push({ Artículo: 'Total con IVA', Existencia: '', 'Cantidad a pedir': '', 'Precio unitario': '', Subtotal: totalWithVat });
+    }
+    return rows;
+  };
 
   const exportExcel = () => {
     if (!selectedItems.length) return setError('Agrega artículos antes de exportar.');
@@ -211,7 +224,7 @@ export default function PurchaseOrderReport({ type }) {
     doc.text(`Sucursal: ${branchName}`, 14, 26);
     doc.text(`Fecha: ${new Date().toLocaleDateString('es-SV')}`, 14, 32);
     const headers = ['Artículo', 'Existencia', 'Cantidad a pedir'];
-    if (includePrices) headers.push('Precio unitario', 'Total');
+    if (includePrices) headers.push('Precio unitario', 'Subtotal');
     const body = selectedItems.map((item) => {
       const row = [item.name, `${Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} ${item.unit}`, String(item.quantity)];
       if (includePrices) {
@@ -220,7 +233,18 @@ export default function PurchaseOrderReport({ type }) {
       return row;
     });
     doc.autoTable({ startY: 39, head: [headers], body, styles: { fontSize: 9 }, headStyles: { fillColor: [29, 106, 91] } });
-    if (includePrices) doc.text(`Total estimado: ${money(total)}`, 14, doc.lastAutoTable.finalY + 10);
+    if (includePrices) {
+      let summaryY = doc.lastAutoTable.finalY + 9;
+      if (summaryY + 18 > doc.internal.pageSize.getHeight() - 10) {
+        doc.addPage();
+        summaryY = 20;
+      }
+      doc.text(`Subtotal: ${money(total)}`, 14, summaryY);
+      doc.text(`IVA (13%): ${money(vat)}`, 14, summaryY + 7);
+      doc.setFont(undefined, 'bold');
+      doc.text(`Total con IVA: ${money(totalWithVat)}`, 14, summaryY + 14);
+      doc.setFont(undefined, 'normal');
+    }
     doc.save(`${isIceCream ? 'pedido_helados' : 'pedido_productos'}_${branchId}.pdf`);
   };
 
@@ -294,20 +318,29 @@ export default function PurchaseOrderReport({ type }) {
           </div>
           <div className="overflow-x-auto border border-base-300">
             <table className="table">
-              <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad</th>{includePrices && <th>Precio unit.</th>}<th /></tr></thead>
+              <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad</th>{includePrices && <><th>Precio unit.</th><th>Subtotal</th></>}<th /></tr></thead>
               <tbody>
                 {selectedItems.map((item) => <tr key={item.itemId}>
                   <td>{item.name}</td>
                   <td>{Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} {item.unit}</td>
                   <td><input aria-label={`Cantidad ${item.name}`} type="number" min="0.5" step="0.5" className="input input-bordered input-sm w-24" value={item.quantity} onChange={(event) => updateLine(item.itemId, 'quantity', event.target.value)} /></td>
-                  {includePrices && <td><input aria-label={`Precio ${item.name}`} type="number" min="0" step="0.01" className="input input-bordered input-sm w-28" value={item.unitPrice} onChange={(event) => updateLine(item.itemId, 'unitPrice', event.target.value)} /></td>}
+                  {includePrices && <>
+                    <td><input aria-label={`Precio ${item.name}`} type="number" min="0" step="0.01" className="input input-bordered input-sm w-28" value={item.unitPrice} onChange={(event) => updateLine(item.itemId, 'unitPrice', event.target.value)} /></td>
+                    <td className="whitespace-nowrap">{money(Number(item.unitPrice || 0) * Number(item.quantity || 0))}</td>
+                  </>}
                   <td><button className="btn btn-ghost btn-sm text-error" title="Quitar del pedido" onClick={() => removeLine(item.itemId)}><DeleteIcon className="h-4 w-4" /></button></td>
                 </tr>)}
-                {selectedItems.length === 0 && <tr><td colSpan={includePrices ? 5 : 4} className="py-8 text-center text-base-content/60">Aún no agregas artículos.</td></tr>}
+                {selectedItems.length === 0 && <tr><td colSpan={includePrices ? 6 : 4} className="py-8 text-center text-base-content/60">Aún no agregas artículos.</td></tr>}
               </tbody>
             </table>
           </div>
-          {includePrices && <p className="mt-3 text-right text-lg font-semibold">Total estimado: {money(total)}</p>}
+          {includePrices && (
+            <dl className="mt-4 ml-auto grid w-full max-w-sm grid-cols-2 gap-y-2 border-t border-base-300 pt-3 text-right">
+              <dt className="text-base-content/70">Subtotal</dt><dd>{money(total)}</dd>
+              <dt className="text-base-content/70">IVA (13%)</dt><dd>{money(vat)}</dd>
+              <dt className="font-semibold">Total con IVA</dt><dd className="font-semibold">{money(totalWithVat)}</dd>
+            </dl>
+          )}
         </section>
       </div>
 

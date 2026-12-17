@@ -18,6 +18,7 @@ import Login from './pages/Login';
 import Users from './pages/Users';
 import AdminSettings from './pages/AdminSettings';
 import PurchaseOrderReport from './pages/PurchaseOrderReport';
+import PurchaseOrdersOverview from './pages/PurchaseOrdersOverview';
 import SalesHistory from './pages/SalesHistory';
 
 function ProtectedLayout() {
@@ -70,6 +71,12 @@ function GlobalPurchaseOrderRoute({ type }) {
   return <PurchaseOrderReport type={type} />;
 }
 
+function GlobalPurchaseOrdersOverviewRoute() {
+  const { currentUser } = useAuth();
+  if (currentUser?.role !== 'ADMIN_GLOBAL') return <Navigate to="/sales" replace />;
+  return <PurchaseOrdersOverview />;
+}
+
 function InventoryRoute({ children }) {
   const { currentUser } = useAuth();
   const mayView = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role)
@@ -96,6 +103,7 @@ function App() {
             <Route path="/reports/cylinders" element={<CylinderReport />} />
             <Route path="/reports/orders/products" element={<GlobalPurchaseOrderRoute type="PRODUCT" />} />
             <Route path="/reports/orders/ice-creams" element={<GlobalPurchaseOrderRoute type="ICE_CREAM" />} />
+            <Route path="/reports/orders" element={<GlobalPurchaseOrdersOverviewRoute />} />
             <Route path="/expenses" element={<Expenses />} />
             <Route path="/cylinder" element={<CatalogManagementRoute><Cylinders /></CatalogManagementRoute>} />
             <Route path="/product" element={<CatalogManagementRoute><Products /></CatalogManagementRoute>} />

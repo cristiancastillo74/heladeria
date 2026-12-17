@@ -171,6 +171,12 @@ export default function Navbar() {
                       Pedido de helados
                     </Link>
                   </li>
+
+                  <li>
+                    <Link to="/reports/orders" onClick={closeMenu}>
+                      Consulta de pedidos
+                    </Link>
+                  </li>
                 </ul>
               )}
             </div>
