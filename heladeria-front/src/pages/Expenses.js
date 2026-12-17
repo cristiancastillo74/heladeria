@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { deleteExpense, getExpenses, getTypeExpenses, saveExpense } from '../services/expenseService';
 import PaginatedTable from '../component/PaginatedTable';
-import { AddIcon, DeleteIcon, SaveIcon } from '../assets/icons';
+import { AddIcon, DeleteIcon } from '../assets/icons';
+import AuditLogButton from '../component/AuditLogButton';
 import { useAuth } from '../context/AuthContext';
 import { getUserBranches } from '../services/userService';
 
@@ -23,6 +24,7 @@ const Expenses = () => {
     const [saveError, setSaveError]                     = useState('');
     const { currentUser, currentBranch }                = useAuth();
     const canManageExpenses = ['ADMIN_GLOBAL'].includes(currentUser?.role);
+    const canViewAudit = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
     const [typeExpenseOptions, setTypeExpenseOptions]   = useState([]);
     const [branches, setBranches]                     = useState([]);
 
@@ -126,19 +128,29 @@ const Expenses = () => {
     if(isError)   return <p className='text-center mt-10 text-red-500'>{isError}</p>
     
 return (
-  <div className="w-full min-w-0 px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-8">
+  <div className="-mx-4 -mt-4 min-h-full w-auto max-w-none overflow-x-hidden bg-base-100 px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-8">
 
     {/* Encabezado */}
-    <div className="mb-5">
-      <h1 className="text-xl sm:text-2xl font-bold text-center sm:text-left">
+    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <h1 className="text-xl font-bold sm:text-2xl">
         REGISTRO DE GASTOS
       </h1>
+      <button
+        className="btn btn-outline btn-primary w-full sm:w-auto"
+        onClick={openCreateModal}
+      >
+        <AddIcon className="h-5 w-5" />
+        Registrar Gasto
+      </button>
     </div>
 
     {/* Tabla */}
-    <div className="w-full min-w-0 overflow-x-auto">
+    <div className="w-full min-w-0">
       <PaginatedTable
-        columns={canManageExpenses
+        auditType="ExpenseController:helados-expenses"
+        containerClassName="w-full min-w-0 max-w-none p-0"
+        tableClassName="table table-zebra w-full min-w-[980px] border text-sm"
+        columns={canViewAudit
           ? [
               'ID',
               'GASTO',
@@ -179,30 +191,73 @@ return (
             <td className="text-center">{ex.createdAt}</td>
             <td className="text-center">{ex.updatedAt}</td>
 
-            {canManageExpenses && (
+            {canViewAudit && (
               <td>
                 <div className="flex justify-center">
-                  <button
-                    className="btn btn-outline btn-error btn-sm w-full sm:w-auto"
-                    onClick={() => openDeleteModal(ex.id, ex.descripcion)}
-                  >
-                    <DeleteIcon className="w-5 h-5 text-current" />
-                    Eliminar
-                  </button>
+                  {canManageExpenses && (
+                    <button
+                      className="btn btn-outline btn-error btn-sm"
+                      title="Eliminar gasto"
+                      aria-label="Eliminar gasto"
+                      onClick={() => openDeleteModal(ex.id, ex.descripcion)}
+                    >
+                      <DeleteIcon className="w-5 h-5 text-current" />
+                    </button>
+                  )}
                 </div>
               </td>
             )}
           </tr>
         )}
-        extraAction={
-          <button
-            className="btn btn-outline btn-primary w-full sm:w-auto"
-            onClick={openCreateModal}
-          >
-            <AddIcon className="w-5 h-5 text-current" />
-            Registrar Gasto
-          </button>
-        }
+        mobileRender={(ex) => (
+          <article key={ex.id} className="min-w-0 rounded-md border border-base-300 bg-base-100 p-4 shadow-sm">
+            <div className="flex min-w-0 items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="break-words font-semibold">{ex.descripcion}</h2>
+                <p className="mt-1 text-xs text-base-content/65">{ex.typeExpense}</p>
+              </div>
+              <p className="shrink-0 text-lg font-semibold">${Number(ex.amount || 0).toFixed(2)}</p>
+            </div>
+
+            <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
+              <div className="min-w-0">
+                <dt className="text-xs text-base-content/60">Fecha del gasto</dt>
+                <dd className="break-words">{ex.expenseDate || '—'}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-base-content/60">Sucursal</dt>
+                <dd className="break-words">{ex.branch?.name || 'Sin sucursal'}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-base-content/60">Registrado por</dt>
+                <dd className="break-words">{ex.user?.firstName} {ex.user?.lastName}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-base-content/60">Fecha de registro</dt>
+                <dd className="break-words">{ex.createdAt ? new Date(ex.createdAt).toLocaleString('es-SV') : '—'}</dd>
+              </div>
+            </dl>
+
+            <div className="mt-3 flex justify-end gap-2 border-t border-base-300 pt-2">
+              <AuditLogButton
+                targetType="ExpenseController:helados-expenses"
+                targetId={ex.id}
+                targetLabel={ex.descripcion}
+              />
+              {canManageExpenses && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-error btn-sm"
+                  title="Eliminar gasto"
+                  aria-label="Eliminar gasto"
+                  onClick={() => openDeleteModal(ex.id, ex.descripcion)}
+                >
+                  <DeleteIcon className="h-5 w-5" />
+                </button>
+              )}
+            </div>
+          </article>
+        )}
         filasPorPagina={10}
         defaultSort={{ key: 'createdAt', direction: 'desc' }}
         sortConfig={[

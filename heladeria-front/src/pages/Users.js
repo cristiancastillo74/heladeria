@@ -161,6 +161,7 @@ export default function Users() {
 			{success && <div className="alert alert-success mb-4" role="status">{success}</div>}
 
 			<PaginatedTable
+				auditType="UserManagementController:api-users"
 				columns={['Usuario', 'Nombre', 'Rol', 'Inventarios', 'Sucursal', 'Teléfono', 'Acciones']}
 				data={users}
 				filasPorPagina={10}

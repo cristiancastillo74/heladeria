@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { deleteSale, getSalesHistory } from '../services/saleService';
 import { getUserBranches } from '../services/userService';
 import { API_URL } from '../config/api';
+import AuditLogButton from '../component/AuditLogButton';
 
 const currency = (amount) => `$${Number(amount || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : 'â€”';
@@ -13,6 +14,7 @@ const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : 'â
 export default function SalesHistory() {
   const { currentUser } = useAuth();
   const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
+  const canViewAudit = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
 
   const [branches, setBranches] = useState([]);
   const [branchId, setBranchId] = useState('');
@@ -402,7 +404,7 @@ export default function SalesHistory() {
                   <th>Vuelto</th>
                   <th>Detalle</th>
 
-                  {isGlobalAdmin && <th>Acciones</th>}
+                  {(canViewAudit || isGlobalAdmin) && <th>Acciones</th>}
                 </tr>
               </thead>
 
@@ -450,23 +452,34 @@ export default function SalesHistory() {
                       </button>
                     </td>
 
-                    {isGlobalAdmin && (
+                    {(canViewAudit || isGlobalAdmin) && (
                       <td className="whitespace-nowrap">
+                        {canViewAudit && (
+                          <AuditLogButton
+                            targetType="SaleController:helados-sale"
+                            targetId={sale.id}
+                            targetLabel={`Venta #${sale.id}`}
+                          />
+                        )}
+                        {isGlobalAdmin && <>
                         <button
-                          className="btn btn-ghost btn-sm"
+                          className="btn btn-outline btn-warning btn-sm"
                           title="Editar pago y vuelto"
+                          aria-label="Editar pago y vuelto"
                           onClick={() => openEdit(sale)}
                         >
-                          <EditIcon className="h-4 w-4" />
+                          <EditIcon className="h-5 w-5" />
                         </button>
 
                         <button
-                          className="btn btn-ghost btn-sm text-error"
+                          className="btn btn-outline btn-error btn-sm"
                           title="Eliminar venta"
+                          aria-label="Eliminar venta"
                           onClick={() => setPendingDelete(sale)}
                         >
-                          <DeleteIcon className="h-4 w-4" />
+                          <DeleteIcon className="h-5 w-5" />
                         </button>
+                        </>}
                       </td>
                     )}
                   </tr>

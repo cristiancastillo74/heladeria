@@ -1,5 +1,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
+import AuditLogButton from './AuditLogButton';
+import { useAuth } from '../context/AuthContext';
 
 const PaginatedTable = ({
   columns,
@@ -9,8 +11,16 @@ const PaginatedTable = ({
   filasPorPagina = 4,
   defaultSort = { key: 'created_at', direction: 'desc' },
   sortConfig = [],
-  enableSorting = true
+  enableSorting = true,
+  auditType,
+  mobileRender,
+  containerClassName = 'max-w-7xl mx-auto p-4',
+  tableClassName = 'table table-zebra max-w-7xl mx-auto border'
 }) => {
+  const { currentUser } = useAuth();
+  const hasActionsColumn = columns.some((column) => column.trim().toLowerCase() === 'acciones');
+  const showAudit = Boolean(auditType && hasActionsColumn
+    && ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role));
   const [paginaActual, setPaginaActual] = useState(0);
   const [orden, setOrden] = useState(defaultSort);
 
@@ -101,7 +111,7 @@ const PaginatedTable = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto p-4">
+    <div className={containerClassName}>
 
       {extraAction && (
         <div className="mb-4 text-right">
@@ -109,7 +119,14 @@ const PaginatedTable = ({
         </div>
       )}
 
-      <table className="table table-zebra max-w-7xl mx-auto border">
+      {mobileRender && (
+        <div className="space-y-3 md:hidden">
+          {datosVisibles.map((item, index) => mobileRender(item, index))}
+        </div>
+      )}
+
+      <div className={mobileRender ? 'hidden overflow-x-auto md:block' : 'overflow-x-auto'}>
+      <table className={tableClassName}>
         <thead className="bg-blue-400 text-white">
           <tr className="text-center">
             {columns.map((col, idx) => {
@@ -142,9 +159,43 @@ const PaginatedTable = ({
         </thead>
 
         <tbody>
-          {datosVisibles.map(renderRow)}
+          {datosVisibles.map((item, index) => {
+            const row = renderRow(item, index);
+            if (!showAudit || !React.isValidElement(row) || row.type === React.Fragment) return row;
+
+            const children = React.Children.toArray(row.props.children);
+            const actionCellIndex = children.map((child) => child.type).lastIndexOf('td');
+            if (actionCellIndex < 0) return row;
+
+            const actionCell = children[actionCellIndex];
+            const auditButton = (
+              <AuditLogButton
+                key="audit"
+                targetType={auditType}
+                targetId={item.id ?? item.idUser}
+                targetLabel={item.name || item.username || item.descripcion || item.product?.name}
+              />
+            );
+
+            const cellContents = React.Children.toArray(actionCell.props.children);
+            const actionGroupIndex = cellContents.findIndex((child) => child.type === 'div');
+            if (actionGroupIndex >= 0) {
+              const actionGroup = cellContents[actionGroupIndex];
+              cellContents[actionGroupIndex] = React.cloneElement(
+                actionGroup,
+                {},
+                ...React.Children.toArray(actionGroup.props.children),
+                auditButton
+              );
+            } else {
+              cellContents.push(auditButton);
+            }
+            children[actionCellIndex] = React.cloneElement(actionCell, {}, cellContents);
+            return React.cloneElement(row, {}, children);
+          })}
         </tbody>
       </table>
+      </div>
 
       {/* Paginación */}
       <div className="mt-6 flex justify-center items-center space-x-4">

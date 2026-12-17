@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
+import AuditLogButton from '../component/AuditLogButton';
 import {
   branchAdminService,
   categoryAdminService,
@@ -28,6 +29,15 @@ const services = {
 };
 
 const blankEntry = { name: '', location: '', phone: '', fraction: '' };
+
+const auditTypes = {
+  branches: 'AdminConfigurationController:api-admin-branches',
+  categories: 'AdminConfigurationController:api-admin-categories',
+  productStatuses: 'AdminConfigurationController:api-admin-product-statuses',
+  cylinderTypes: 'AdminConfigurationController:api-admin-cylinder-types',
+  productThresholds: 'AdminConfigurationController:api-admin-inventory-thresholds-products',
+  cylinderThresholds: 'AdminConfigurationController:api-admin-inventory-thresholds-cylinders'
+};
 
 export default function AdminSettings() {
   const [activeSection, setActiveSection] = useState('branches');
@@ -223,14 +233,19 @@ export default function AdminSettings() {
                         </div>
                       </td>}
                       <td className="whitespace-nowrap text-right">
+                        <AuditLogButton
+                          targetType={auditTypes[activeSection]}
+                          targetId={item.id}
+                          targetLabel={item.name}
+                        />
                         {!isThresholdSection && <>
-                          <button className="btn btn-ghost btn-sm" title="Editar" onClick={() => beginEdit(item)}><EditIcon className="h-4 w-4" /></button>
-                          <button className="btn btn-ghost btn-sm text-error" title="Eliminar" onClick={() => removeEntry(item)}><DeleteIcon className="h-4 w-4" /></button>
+                          <button className="btn btn-outline btn-warning btn-sm" title="Editar" aria-label="Editar" onClick={() => beginEdit(item)}><EditIcon className="h-5 w-5" /></button>
+                          <button className="btn btn-outline btn-error btn-sm" title="Eliminar" aria-label="Eliminar" onClick={() => removeEntry(item)}><DeleteIcon className="h-5 w-5" /></button>
                         </>}
                       </td>
                     </tr>
                   ))}
-                  {rows.length === 0 && <tr><td colSpan={isBranchSection ? 4 : isCylinderSection || isThresholdSection ? 3 : 2} className="py-8 text-center text-base-content/60">No hay registros.</td></tr>}
+                  {rows.length === 0 && <tr><td colSpan={isBranchSection ? 5 : isCylinderSection || isThresholdSection ? 4 : 3} className="py-8 text-center text-base-content/60">No hay registros.</td></tr>}
                 </tbody>
               </table>
             </div>

@@ -112,6 +112,7 @@ return (
     {/* Tabla */}
     <div className="w-full min-w-0 overflow-x-auto">
       <PaginatedTable
+        auditType="ProductController:helados-product"
         columns={[
           'ID',
           'PRODUCTO',
@@ -146,19 +147,21 @@ return (
             <td>
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
                 <button
-                  className="btn btn-outline btn-warning btn-sm w-full sm:w-auto"
+                  className="btn btn-outline btn-warning btn-sm"
+                  title="Editar producto"
+                  aria-label="Editar producto"
                   onClick={() => openEditModal(product)}
                 >
                   <EditIcon className="w-5 h-5 text-current" />
-                  Editar
                 </button>
 
                 <button
-                  className="btn btn-outline btn-error btn-sm w-full sm:w-auto"
+                  className="btn btn-outline btn-error btn-sm"
+                  title="Eliminar producto"
+                  aria-label="Eliminar producto"
                   onClick={() => openConfirmDelete(product.id)}
                 >
                   <DeleteIcon className="w-5 h-5 text-current" />
-                  Eliminar
                 </button>
               </div>
             </td>

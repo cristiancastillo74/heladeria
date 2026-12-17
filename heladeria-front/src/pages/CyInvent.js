@@ -158,6 +158,7 @@ return (
     {/* Tabla */}
     <div className="w-full min-w-0 overflow-x-auto">
       <PaginatedTable
+        auditType="CylinderInventoryController:helados-cyInventory"
         columns={[
           'ID',
           'SABOR',
@@ -191,20 +192,22 @@ return (
                 {canManageInventory && (
                   <button
                     className="btn btn-outline btn-warning btn-sm"
+                    title="Editar inventario"
+                    aria-label="Editar inventario"
                     onClick={() => openEditModal(cyInvent)}
                   >
                     <EditIcon className="w-5 h-5" />
-                    Editar
                   </button>
                 )}
 
                 {canManageInventory && (
                   <button
                     className="btn btn-outline btn-error btn-sm"
+                    title="Eliminar inventario"
+                    aria-label="Eliminar inventario"
                     onClick={() => openDeleteModal(cyInvent.id)}
                   >
                     <DeleteIcon className="w-5 h-5" />
-                    Eliminar
                   </button>
                 )}
               </div>

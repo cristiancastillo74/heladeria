@@ -86,6 +86,7 @@ return (
     {/* Tabla */}
     <div className="w-full min-w-0 overflow-x-auto">
       <PaginatedTable
+        auditType="CylinderController:helados-cylinder"
         columns={[
           'ID',
           'SABOR',
@@ -108,19 +109,21 @@ return (
             <td>
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
                 <button
-                  className="btn btn-outline btn-warning btn-sm w-full sm:w-auto"
+                  className="btn btn-outline btn-warning btn-sm"
+                  title="Editar cilindro"
+                  aria-label="Editar cilindro"
                   onClick={() => openEditModal(cylinder)}
                 >
                   <EditIcon className="w-5 h-5 text-current" />
-                  Editar
                 </button>
 
                 <button
-                  className="btn btn-outline btn-error btn-sm w-full sm:w-auto"
+                  className="btn btn-outline btn-error btn-sm"
+                  title="Eliminar cilindro"
+                  aria-label="Eliminar cilindro"
                   onClick={() => openConfirmDelete(cylinder.id)}
                 >
                   <DeleteIcon className="w-5 h-5 text-current" />
-                  Eliminar
                 </button>
               </div>
             </td>

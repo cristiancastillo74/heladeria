@@ -3,9 +3,10 @@ import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
-import { AddIcon, DeleteIcon, ExcelIcon, PdfIcon } from '../assets/icons';
+import { AddIcon, DeleteIcon, EditIcon, ExcelIcon, PdfIcon } from '../assets/icons';
 import { getUserBranches } from '../services/userService';
 import { API_URL } from '../config/api';
+import AuditLogButton from '../component/AuditLogButton';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 const dateLabel = (value) => value ? new Date(value).toLocaleString('es-SV') : '';
@@ -314,11 +315,14 @@ export default function PurchaseOrderReport({ type }) {
         <h2 className="mb-3 text-lg font-semibold">Reportes guardados</h2>
         {savedOrders.length ? <div className="overflow-x-auto">
           <table className="table table-zebra">
-            <thead><tr><th>Reporte</th><th>Sucursal</th><th>Actualizado</th><th>Líneas</th><th>Precios</th><th /></tr></thead>
+            <thead><tr><th>Reporte</th><th>Sucursal</th><th>Actualizado</th><th>Líneas</th><th>Precios</th><th>Acciones</th></tr></thead>
             <tbody>{savedOrders.map((order) => <tr key={order.id}>
               <td>{order.title}</td><td>{order.branchName}</td><td>{dateLabel(order.updatedAt)}</td>
               <td>{order.items.length}</td><td>{order.includePrices ? 'Incluidos' : 'Ocultos'}</td>
-              <td><button className="btn btn-sm btn-outline" onClick={() => editSavedOrder(order)}>Consultar / editar</button></td>
+              <td className="whitespace-nowrap">
+                <AuditLogButton targetType={`PurchaseOrderController:api-purchase-orders-${type}`} targetId={order.id} targetLabel={order.title} />
+                <button className="btn btn-sm btn-outline" title="Consultar o editar reporte" aria-label="Consultar o editar reporte" onClick={() => editSavedOrder(order)}><EditIcon className="h-4 w-4" /></button>
+              </td>
             </tr>)}</tbody>
           </table>
         </div> : <p className="text-sm text-base-content/60">Todavía no hay reportes guardados.</p>}
