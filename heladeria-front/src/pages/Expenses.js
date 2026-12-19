@@ -171,9 +171,6 @@ return (
               'TIPO',
               'FECHA DEL GASTO',
               'SUCURSAL',
-              'QUIEN REALIZÓ EL GASTO',
-              'FECHA REGISTRO',
-              'FECHA MODIFICACIÓN',
               'ACCIONES'
             ]
           : [
@@ -182,10 +179,7 @@ return (
               'MONTO',
               'TIPO',
               'FECHA DEL GASTO',
-              'SUCURSAL',
-              'QUIEN REALIZÓ EL GASTO',
-              'FECHA REGISTRO',
-              'FECHA MODIFICACIÓN'
+              'SUCURSAL'
             ]}
         data={visibleExpenses}
         renderRow={(ex) => (
@@ -198,11 +192,6 @@ return (
             <td className="text-center">
               {ex.branch?.name || 'Sin sucursal'}
             </td>
-            <td className="text-center">
-              {ex.user?.firstName} {ex.user?.lastName}
-            </td>
-            <td className="text-center">{ex.createdAt}</td>
-            <td className="text-center">{ex.updatedAt}</td>
 
             {canViewAudit && (
               <td>
@@ -251,14 +240,6 @@ return (
                 <dt className="text-xs text-base-content/60">Sucursal</dt>
                 <dd className="break-words">{ex.branch?.name || 'Sin sucursal'}</dd>
               </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-base-content/60">Registrado por</dt>
-                <dd className="break-words">{ex.user?.firstName} {ex.user?.lastName}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-base-content/60">Fecha de registro</dt>
-                <dd className="break-words">{ex.createdAt ? new Date(ex.createdAt).toLocaleString('es-SV') : '—'}</dd>
-              </div>
             </dl>
 
             <div className="mt-3 flex justify-end gap-2 border-t border-base-300 pt-2">
@@ -300,10 +281,7 @@ return (
           { label: 'MONTO', key: 'amount', type: 'number' },
           { label: 'TIPO', key: 'typeExpense', type: 'string' },
           { label: 'FECHA DEL GASTO', key: 'expenseDate', type: 'date' },
-          { label: 'SUCURSAL', key: 'branch.name', type: 'string' },
-          { label: 'QUIEN REALIZÓ EL GASTO', key: 'user.firstName', type: 'string' },
-          { label: 'FECHA REGISTRO', key: 'createdAt', type: 'date' },
-          { label: 'FECHA MODIFICACIÓN', key: 'updatedAt', type: 'date' }
+          { label: 'SUCURSAL', key: 'branch.name', type: 'string' }
         ]}
       />
 

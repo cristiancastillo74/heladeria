@@ -158,7 +158,6 @@ return (
           'USO %',
           'SUCURSAL',
           'FECHA DE COMPRA',
-          'REGISTRADO/EDITADO',
           'ACCIONES'
         ]}
         data={cyInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId))}
@@ -175,9 +174,6 @@ return (
             </td>
             <td className="text-center whitespace-nowrap">
               {new Date(cyInvent.createdAt).toLocaleDateString()}
-            </td>
-            <td className="text-center whitespace-nowrap">
-              {cyInvent.user?.firstName} {cyInvent.user?.lastName}
             </td>
             <td>
               <div className="flex flex-col sm:flex-row gap-2 justify-center min-w-[150px]">

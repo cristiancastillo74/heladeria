@@ -6,8 +6,25 @@ import { useAuth } from '../context/AuthContext';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 
+const getTodayForInput = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-${day}`;
+};
+
+const formatDisplayDate = (value) => {
+  if (!value) return '';
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString('es-SV', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
 export default function Dashboard() {
   const { activeBranchId, activeBranch } = useAuth();
+  const today = getTodayForInput();
+  const [selectedDate, setSelectedDate] = useState(today);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -17,7 +34,10 @@ export default function Dashboard() {
     setLoading(true);
     setError('');
     axios.get(`${API_URL}/api/dashboard`, {
-      params: { branchId: activeBranchId || undefined }
+      params: {
+        branchId: activeBranchId || undefined,
+        date: selectedDate || undefined
+      }
     }).then((response) => {
       if (active) setData(response.data);
     }).catch((requestError) => {
@@ -26,7 +46,10 @@ export default function Dashboard() {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [activeBranchId]);
+  }, [activeBranchId, selectedDate]);
+
+  const isToday = selectedDate === today;
+  const selectedDateLabel = isToday ? 'hoy' : `el ${formatDisplayDate(selectedDate)}`;
 
   const topProducts = data?.bestSellingProducts || [];
   const leastProducts = data?.leastSellingProducts || [];
@@ -38,8 +61,35 @@ export default function Dashboard() {
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-primary">Resumen ejecutivo</p>
           <h1 className="mt-1 text-3xl font-semibold">Dashboard</h1>
+          <p className="mt-1 text-sm text-base-content/65">
+            {isToday
+              ? 'Mostrando información del día de hoy'
+              : `Mostrando información del ${formatDisplayDate(selectedDate)}`}
+          </p>
         </div>
-        {activeBranch && <p className="text-sm text-base-content/65">Sucursal: <strong>{activeBranch.name}</strong></p>}
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="form-control">
+            <span className="label-text mb-1 text-xs font-semibold uppercase tracking-wide text-base-content/65">Fecha</span>
+            <input
+              type="date"
+              className="input input-bordered input-sm"
+              value={selectedDate}
+              max={today}
+              onChange={(event) => setSelectedDate(event.target.value || today)}
+              aria-label="Seleccionar fecha del dashboard"
+            />
+          </label>
+          {!isToday && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => setSelectedDate(today)}
+            >
+              Hoy
+            </button>
+          )}
+          {activeBranch && <p className="text-sm text-base-content/65">Sucursal: <strong>{activeBranch.name}</strong></p>}
+        </div>
       </header>
 
       {error && <div className="alert alert-error mb-5" role="alert">{error}</div>}
@@ -47,11 +97,11 @@ export default function Dashboard() {
       {!loading && data && <>
         <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <article className="border-l-4 border-emerald-700 bg-base-200 p-5">
-            <p className="text-sm text-base-content/70">Vendido hoy</p>
+            <p className="text-sm text-base-content/70">Vendido {selectedDateLabel}</p>
             <p className="mt-2 text-3xl font-semibold">{money(data.salesToday)}</p>
           </article>
           <article className="border-l-4 border-rose-700 bg-base-200 p-5">
-            <p className="text-sm text-base-content/70">Gastado hoy</p>
+            <p className="text-sm text-base-content/70">Gastado {selectedDateLabel}</p>
             <p className="mt-2 text-3xl font-semibold">{money(data.expensesToday)}</p>
           </article>
         </section>
@@ -123,7 +173,7 @@ export default function Dashboard() {
         <section className="border-t border-base-300 pt-4">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-lg font-semibold">Alertas de inventario</h2>
-            <span className="text-sm text-base-content/60">Según los mínimos configurados por producto</span>
+            <span className="text-sm text-base-content/60">Inventario actual · Según los mínimos configurados por producto</span>
           </div>
           {data.inventoryAlerts?.length ? (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">

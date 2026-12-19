@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import AuditLogButton from '../component/AuditLogButton';
+import PaginatedTable from '../component/PaginatedTable';
 import { showAlert } from '../component/DialogHost';
 import {
   branchAdminService,
@@ -38,6 +39,47 @@ const auditTypes = {
   cylinderTypes: 'AdminConfigurationController:api-admin-cylinder-types',
   productThresholds: 'AdminConfigurationController:api-admin-inventory-thresholds-products',
   cylinderThresholds: 'AdminConfigurationController:api-admin-inventory-thresholds-cylinders'
+};
+
+const tableColumns = {
+  branches: ['ID', 'NOMBRE', 'UBICACIÓN', 'TELÉFONO', 'ACCIONES'],
+  categories: ['ID', 'NOMBRE', 'ACCIONES'],
+  productStatuses: ['ID', 'NOMBRE', 'ACCIONES'],
+  cylinderTypes: ['ID', 'NOMBRE', 'FRACCIÓN', 'ACCIONES'],
+  productThresholds: ['ID', 'PRODUCTO', 'STOCK MÍNIMO', 'ACCIONES'],
+  cylinderThresholds: ['ID', 'CILINDRO', 'PORCENTAJE MÍNIMO', 'ACCIONES']
+};
+
+const tableSortConfigs = {
+  branches: [
+    { label: 'ID', key: 'id', type: 'number' },
+    { label: 'NOMBRE', key: 'name', type: 'string' },
+    { label: 'UBICACIÓN', key: 'location', type: 'string' },
+    { label: 'TELÉFONO', key: 'phone', type: 'string' }
+  ],
+  categories: [
+    { label: 'ID', key: 'id', type: 'number' },
+    { label: 'NOMBRE', key: 'name', type: 'string' }
+  ],
+  productStatuses: [
+    { label: 'ID', key: 'id', type: 'number' },
+    { label: 'NOMBRE', key: 'name', type: 'string' }
+  ],
+  cylinderTypes: [
+    { label: 'ID', key: 'id', type: 'number' },
+    { label: 'NOMBRE', key: 'name', type: 'string' },
+    { label: 'FRACCIÓN', key: 'fraction', type: 'number' }
+  ],
+  productThresholds: [
+    { label: 'ID', key: 'id', type: 'number' },
+    { label: 'PRODUCTO', key: 'name', type: 'string' },
+    { label: 'STOCK MÍNIMO', key: 'threshold', type: 'number' }
+  ],
+  cylinderThresholds: [
+    { label: 'ID', key: 'id', type: 'number' },
+    { label: 'CILINDRO', key: 'name', type: 'string' },
+    { label: 'PORCENTAJE MÍNIMO', key: 'threshold', type: 'number' }
+  ]
 };
 
 export default function AdminSettings() {
@@ -81,6 +123,7 @@ export default function AdminSettings() {
     setActiveSection(section);
     setEditingId(null);
     setEntry(blankEntry);
+    setThresholdValues({});
     setError('');
     setSuccess('');
   };
@@ -208,56 +251,167 @@ export default function AdminSettings() {
         <section>
           <h2 className="mb-3 text-lg font-semibold">{sections.find((section) => section.id === activeSection)?.label}</h2>
           {isLoading ? <p className="py-8 text-center">Cargando...</p> : (
-            <div className="overflow-x-auto">
-              <table className="table table-zebra">
-                <thead>
-                  <tr>
-                    <th>Nombre</th>
-                    {isBranchSection && <><th>Ubicación</th><th>Teléfono</th></>}
-                    {isCylinderSection && <th>Fracción</th>}
-                    {isThresholdSection && <th>{activeSection === 'productThresholds' ? 'Stock mínimo' : 'Porcentaje mínimo'}</th>}
-                    <th aria-label="Acciones" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((item) => (
-                    <tr key={item.id}>
-                      <td className="font-medium">{item.name}</td>
-                      {isBranchSection && <><td>{item.location || '—'}</td><td>{item.phone || '—'}</td></>}
-                      {isCylinderSection && <td>{item.fraction}</td>}
-                      {isThresholdSection && <td>
-                        <div className="flex items-center gap-2">
-                          <input
-                            aria-label={`Umbral para ${item.name}`}
-                            className="input input-bordered input-sm w-28"
-                            type="number"
-                            min="0"
-                            max={activeSection === 'cylinderThresholds' ? '100' : undefined}
-                            step={activeSection === 'productThresholds' ? '1' : '0.1'}
-                            value={thresholdValues[item.id] ?? item.threshold}
-                            onChange={(event) => setThresholdValues({ ...thresholdValues, [item.id]: event.target.value })}
-                          />
-                          <span>{activeSection === 'productThresholds' ? 'unidades' : '%'}</span>
-                          <button className="btn btn-primary btn-sm" onClick={() => saveThreshold(item)}>Guardar</button>
-                        </div>
-                      </td>}
-                      <td className="whitespace-nowrap text-right">
-                        <AuditLogButton
-                          targetType={auditTypes[activeSection]}
-                          targetId={item.id}
-                          targetLabel={item.name}
+            <PaginatedTable
+              key={activeSection}
+              auditType={auditTypes[activeSection]}
+              data={rows}
+              columns={tableColumns[activeSection]}
+              sortConfig={tableSortConfigs[activeSection]}
+              defaultSort={{ key: 'id', direction: 'asc' }}
+              filasPorPagina={10}
+              emptyMessage="No hay registros."
+              containerClassName="w-full min-w-0 max-w-none p-0"
+              tableClassName="table table-zebra w-full min-w-[640px] border text-sm"
+              renderRow={(item) => (
+                <tr key={item.id} className="hover:bg-base-300">
+                  <td className="text-center">{item.id}</td>
+                  <td className="text-center">{item.name}</td>
+                  {isBranchSection && (
+                    <>
+                      <td className="text-center">{item.location || '—'}</td>
+                      <td className="text-center">{item.phone || '—'}</td>
+                    </>
+                  )}
+                  {isCylinderSection && (
+                    <td className="text-center">{item.fraction ?? '—'}</td>
+                  )}
+                  {isThresholdSection && (
+                    <td className="text-center">
+                      <div className="flex items-center justify-center gap-2">
+                        <input
+                          aria-label={`Umbral para ${item.name}`}
+                          className="input input-bordered input-sm w-28 text-center"
+                          type="number"
+                          min="0"
+                          max={activeSection === 'cylinderThresholds' ? '100' : undefined}
+                          step={activeSection === 'productThresholds' ? '1' : '0.1'}
+                          value={thresholdValues[item.id] ?? item.threshold}
+                          onChange={(event) => setThresholdValues({ ...thresholdValues, [item.id]: event.target.value })}
                         />
-                        {!isThresholdSection && <>
-                          <button className="btn btn-outline btn-warning btn-sm" title="Editar" aria-label="Editar" onClick={() => beginEdit(item)}><EditIcon className="h-5 w-5" /></button>
-                          <button className="btn btn-outline btn-error btn-sm" title="Eliminar" aria-label="Eliminar" onClick={() => removeEntry(item)}><DeleteIcon className="h-5 w-5" /></button>
-                        </>}
-                      </td>
-                    </tr>
-                  ))}
-                  {rows.length === 0 && <tr><td colSpan={isBranchSection ? 5 : isCylinderSection || isThresholdSection ? 4 : 3} className="py-8 text-center text-base-content/60">No hay registros.</td></tr>}
-                </tbody>
-              </table>
-            </div>
+                        <span>{activeSection === 'productThresholds' ? 'unidades' : '%'}</span>
+                      </div>
+                    </td>
+                  )}
+                  <td>
+                    <div className="flex flex-col justify-center gap-2 sm:flex-row">
+                      {isThresholdSection ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => saveThreshold(item)}
+                        >
+                          Guardar
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-warning btn-sm"
+                            title="Editar"
+                            aria-label="Editar"
+                            onClick={() => beginEdit(item)}
+                          >
+                            <EditIcon className="h-5 w-5" />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-error btn-sm"
+                            title="Eliminar"
+                            aria-label="Eliminar"
+                            onClick={() => removeEntry(item)}
+                          >
+                            <DeleteIcon className="h-5 w-5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
+              mobileRender={(item) => (
+                <article key={item.id} className="min-w-0 rounded-md border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words font-semibold">{item.name}</h3>
+                      <p className="mt-1 text-xs text-base-content/65">ID #{item.id}</p>
+                    </div>
+                    {isCylinderSection && (
+                      <p className="shrink-0 text-sm font-medium">Fracción: {item.fraction ?? '—'}</p>
+                    )}
+                  </div>
+
+                  {isBranchSection && (
+                    <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
+                      <div className="min-w-0">
+                        <dt className="text-xs text-base-content/60">Ubicación</dt>
+                        <dd className="break-words">{item.location || '—'}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-xs text-base-content/60">Teléfono</dt>
+                        <dd className="break-words">{item.phone || '—'}</dd>
+                      </div>
+                    </dl>
+                  )}
+
+                  {isThresholdSection && (
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <label className="text-xs text-base-content/60" htmlFor={`threshold-mobile-${item.id}`}>
+                        {activeSection === 'productThresholds' ? 'Stock mínimo' : 'Porcentaje mínimo'}
+                      </label>
+                      <input
+                        id={`threshold-mobile-${item.id}`}
+                        className="input input-bordered input-sm w-24 text-center"
+                        type="number"
+                        min="0"
+                        max={activeSection === 'cylinderThresholds' ? '100' : undefined}
+                        step={activeSection === 'productThresholds' ? '1' : '0.1'}
+                        value={thresholdValues[item.id] ?? item.threshold}
+                        onChange={(event) => setThresholdValues({ ...thresholdValues, [item.id]: event.target.value })}
+                      />
+                      <span className="text-sm">{activeSection === 'productThresholds' ? 'unidades' : '%'}</span>
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-base-300 pt-2">
+                    <AuditLogButton
+                      targetType={auditTypes[activeSection]}
+                      targetId={item.id}
+                      targetLabel={item.name}
+                    />
+                    {isThresholdSection ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => saveThreshold(item)}
+                      >
+                        Guardar
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-warning btn-sm"
+                          title="Editar"
+                          aria-label="Editar"
+                          onClick={() => beginEdit(item)}
+                        >
+                          <EditIcon className="h-5 w-5" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-error btn-sm"
+                          title="Eliminar"
+                          aria-label="Eliminar"
+                          onClick={() => removeEntry(item)}
+                        >
+                          <DeleteIcon className="h-5 w-5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              )}
+            />
           )}
         </section>
 
