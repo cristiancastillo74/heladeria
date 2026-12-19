@@ -33,7 +33,7 @@ export default function Navbar() {
   };
 
   const linkClass =
-    'btn btn-ghost justify-start w-full lg:w-auto text-white';
+    'btn btn-ghost justify-start w-full xl:w-auto text-white';
 
   return (
     <nav className="navbar bg-blue-500 text-white shadow-md px-4 relative z-50">
@@ -51,7 +51,7 @@ export default function Navbar() {
       {/* Botón móvil */}
       <button
         type="button"
-        className="btn btn-ghost btn-square lg:hidden"
+        className="btn btn-ghost btn-square xl:hidden"
         onClick={() => setMenuOpen(!menuOpen)}
         aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
         aria-expanded={menuOpen}
@@ -93,17 +93,17 @@ export default function Navbar() {
       <div
         className={`
           ${menuOpen ? 'flex' : 'hidden'}
-          lg:flex
-          flex-col lg:flex-row
-          items-stretch lg:items-center
+          xl:flex
+          flex-col xl:flex-row
+          items-stretch xl:items-center
           gap-2
-          absolute lg:static
+          absolute xl:static
           top-full left-0 right-0
-          bg-blue-600 lg:bg-transparent
-          p-4 lg:p-0
-          shadow-lg lg:shadow-none
+          bg-blue-600 xl:bg-transparent
+          p-4 xl:p-0
+          shadow-lg xl:shadow-none
           max-h-[calc(100vh-64px)] overflow-y-auto
-          lg:overflow-visible
+          xl:overflow-visible
         `}
       >
         {isGlobalAdmin && (
@@ -117,11 +117,11 @@ export default function Navbar() {
             </Link>
 
             {/* Reportería */}
-            <div className="relative w-full lg:w-auto">
+            <div className="relative w-full xl:w-auto">
               <button
                 type="button"
                 onClick={() => setReportsOpen(!reportsOpen)}
-                className={`${linkClass} lg:w-auto`}
+                className={`${linkClass} xl:w-auto`}
                 aria-expanded={reportsOpen}
               >
                 Reportería
@@ -133,13 +133,13 @@ export default function Navbar() {
               {reportsOpen && (
                 <ul
                   className="
-                    relative lg:absolute
+                    relative xl:absolute
                     left-0 top-full
                     menu p-2
                     shadow-lg
                     bg-blue-700 text-white
                     rounded-box
-                    w-full lg:w-60
+                    w-full xl:w-60
                     mt-1
                     z-[60]
                   "
@@ -213,11 +213,11 @@ export default function Navbar() {
         
         {/* Gestión de productos */}
         {canManageCatalogs && (
-          <div className="relative w-full lg:w-auto">
+          <div className="relative w-full xl:w-auto">
             <button
               type="button"
               onClick={() => setProductsOpen(!productsOpen)}
-              className={`${linkClass} lg:w-auto`}
+              className={`${linkClass} xl:w-auto`}
               aria-expanded={productsOpen}
             >
               Gestión de productos
@@ -228,11 +228,11 @@ export default function Navbar() {
 
             {productsOpen && (
               <ul className="
-                relative lg:absolute
+                relative xl:absolute
                 left-0 top-full
                 menu p-2 shadow-lg
                 bg-blue-700 text-white
-                rounded-box w-full lg:w-60
+                rounded-box w-full xl:w-60
                 mt-1 z-[60]
               ">
                 <li>
@@ -252,11 +252,11 @@ export default function Navbar() {
 
         {/* Gestión de inventarios */}
         {canViewInventory && (
-          <div className="relative w-full lg:w-auto">
+          <div className="relative w-full xl:w-auto">
             <button
               type="button"
               onClick={() => setInventoryOpen(!inventoryOpen)}
-              className={`${linkClass} lg:w-auto`}
+              className={`${linkClass} xl:w-auto`}
               aria-expanded={inventoryOpen}
             >
               Gestión de inventarios
@@ -267,11 +267,11 @@ export default function Navbar() {
 
             {inventoryOpen && (
               <ul className="
-                relative lg:absolute
+                relative xl:absolute
                 left-0 top-full
                 menu p-2 shadow-lg
                 bg-blue-700 text-white
-                rounded-box w-full lg:w-60
+                rounded-box w-full xl:w-60
                 mt-1 z-[60]
               ">
                 <li>
