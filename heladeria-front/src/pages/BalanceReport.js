@@ -10,6 +10,7 @@ import { PdfIcon } from "../assets/icons";
 import axios from "axios";
 import BranchFilter from '../component/BranchFilter';
 import { API_URL } from '../config/api';
+import { showAlert } from "../component/DialogHost";
 
 export default function BalanceReport() {
 
@@ -34,7 +35,11 @@ export default function BalanceReport() {
 
   const fetchReport = async () => {
     if (!startDate || !endDate) {
-      alert("Por favor selecciona ambas fechas.");
+      showAlert({
+        title: 'Fechas requeridas',
+        message: 'Por favor selecciona ambas fechas.',
+        variant: 'warning'
+      });
       return;
     }
 
@@ -51,9 +56,13 @@ export default function BalanceReport() {
       setReport({ ...response.data, includeFixedExpenses });
     } catch (error) {
       console.error("Error al obtener el reporte:", error.response?.data || error.message);
-      alert(error.response?.status === 403
-        ? "No tienes permisos para consultar este reporte. Debes ingresar como ADMIN_GLOBAL."
-        : "Error al obtener el reporte. Verifica las fechas y la conexión con el servidor.");
+      showAlert({
+        title: error.response?.status === 403 ? 'Acceso denegado' : 'Error al obtener el reporte',
+        message: error.response?.status === 403
+          ? "No tienes permisos para consultar este reporte. Debes ingresar como ADMIN_GLOBAL."
+          : "Error al obtener el reporte. Verifica las fechas y la conexión con el servidor.",
+        variant: 'error'
+      });
     } finally {
       setLoading(false);
     }
@@ -129,7 +138,11 @@ export default function BalanceReport() {
 
   } catch (error) {
     console.error("Error al generar PDF:", error);
-    alert("Error al generar PDF. Revisa la consola.");
+    showAlert({
+      title: 'Error al generar PDF',
+      message: 'Error al generar PDF. Revisa la consola.',
+      variant: 'error'
+    });
   }
 };
 

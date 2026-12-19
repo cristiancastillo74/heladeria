@@ -7,6 +7,7 @@ import logo from "../assets/imagenes/logo.jpeg";
 import { ExcelIcon, PdfIcon } from "../assets/icons";
 import BranchFilter from '../component/BranchFilter';
 import { API_URL } from '../config/api';
+import { showAlert } from "../component/DialogHost";
 
 
 export default function SalesReport() {
@@ -88,7 +89,7 @@ const exportToPDF = async () => {
   console.log("Generando PDF...");
 
   if (!data.totalElements || data.totalElements === 0) {
-    alert("No hay datos para exportar.");
+    showAlert({ title: 'Sin datos', message: 'No hay datos para exportar.', variant: 'info' });
     return;
   }
 
@@ -207,7 +208,11 @@ const exportToPDF = async () => {
     console.log("✅ PDF generado correctamente.");
   } catch (err) {
     console.error("❌ Error al generar PDF:", err);
-    alert("Ocurrió un error al generar el PDF. Ver consola para más detalles.");
+    showAlert({
+      title: 'Error al generar PDF',
+      message: 'Ocurrió un error al generar el PDF. Revisa la consola para más detalles.',
+      variant: 'error'
+    });
   }
 };
 

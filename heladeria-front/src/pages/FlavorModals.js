@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { getSaleCyInventDisponibles } from "../services/cyInventService";
 import { getSaleProInvents } from "../services/proInventService";
 import NumberStepper from "../component/NumberStepper";
+import { showAlert } from "../component/DialogHost";
 
 
 const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAdmin = false }) => {
@@ -124,12 +125,20 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
 
     const totalBalls = selected.reduce((sum, selection) => sum + (Number(selection.balls) || 0), 0);
     if (totalBalls !== requiredBalls) {
-      alert(`Debes seleccionar ${requiredBalls} bola(s) 🍦`);
+      showAlert({
+        title: 'Selección incompleta',
+        message: `Debes seleccionar ${requiredBalls} bola(s) 🍦`,
+        variant: 'warning'
+      });
       return;
     }
 
     if (isIce && !selectedDepot) {
-      alert("Debes seleccionar un depósito para este producto.");
+      showAlert({
+        title: 'Depósito requerido',
+        message: 'Debes seleccionar un depósito para este producto.',
+        variant: 'warning'
+      });
       return;
     }
 

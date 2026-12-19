@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import './App.css';
 import Layout from './component/Layout';
+import DialogHost from './component/DialogHost';
 import Dashboard from './pages/Dashboard';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Products from './pages/Product';
@@ -99,6 +100,7 @@ function App() {
 
   return (
      <AuthProvider>
+      <DialogHost />
       <Router>
         <Routes>
           <Route path="/login" element={<LoginRoute />} />

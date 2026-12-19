@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import AuditLogButton from '../component/AuditLogButton';
+import { showAlert } from '../component/DialogHost';
 import {
   branchAdminService,
   categoryAdminService,
@@ -130,7 +131,15 @@ export default function AdminSettings() {
   };
 
   const removeEntry = async (item) => {
-    if (!window.confirm(`¿Eliminar "${item.name}"?`)) return;
+    const confirmed = await showAlert({
+      title: 'Confirmar eliminación',
+      message: `¿Eliminar "${item.name}"?`,
+      variant: 'warning',
+      showReject: true,
+      acceptLabel: 'Aceptar',
+      rejectLabel: 'Rechazar'
+    });
+    if (!confirmed) return;
     setError('');
     setSuccess('');
     try {

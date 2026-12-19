@@ -1,10 +1,82 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { saveSales } from "../services/saleService";
 import { getProducts } from "../services/productService";
 import FlavorModal from "./FlavorModals";
 import { getSaleProInvents } from "../services/proInventService";
 import { DeleteIcon } from '../assets/icons';
 import { useAuth } from "../context/AuthContext";
+import { showAlert, showPrompt } from "../component/DialogHost";
+
+const createSaleTab = (id, branchId = '') => ({
+  id,
+  name: `Venta ${id}`,
+  cart: [],
+  branchId
+});
+
+const createDefaultWorkspace = (branchId = '') => {
+  const tab = createSaleTab(1, branchId);
+  return { tabs: [tab], activeId: tab.id };
+};
+
+const getDraftStorageKey = (user) => {
+  const userKey = user?.id ?? user?.username;
+  return userKey != null ? `heladeria:salesWorkspace:${userKey}` : null;
+};
+
+const loadWorkspace = (storageKey, branchId) => {
+  if (!storageKey) return createDefaultWorkspace(branchId);
+
+  try {
+    const stored = localStorage.getItem(storageKey);
+    if (!stored) return createDefaultWorkspace(branchId);
+
+    const parsed = JSON.parse(stored);
+    if (!parsed || !Array.isArray(parsed.tabs)) return createDefaultWorkspace(branchId);
+
+    const tabs = parsed.tabs
+      .filter((tab) => tab && tab.id != null && Array.isArray(tab.cart))
+      .map((tab) => {
+        const id = Number(tab.id);
+        return {
+          id,
+          name: typeof tab.name === 'string' && tab.name.trim() ? tab.name : `Venta ${id}`,
+          cart: tab.cart.filter((item) => item && typeof item === 'object' && item.id != null),
+          branchId: tab.branchId != null ? String(tab.branchId) : ''
+        };
+      })
+      .filter((tab) => Number.isFinite(tab.id));
+
+    if (tabs.length === 0) return createDefaultWorkspace(branchId);
+
+    const activeId = tabs.some((tab) => tab.id === Number(parsed.activeId))
+      ? Number(parsed.activeId)
+      : tabs[0].id;
+
+    return { tabs, activeId };
+  } catch (err) {
+    console.error('No se pudieron recuperar los borradores de ventas:', err);
+    return createDefaultWorkspace(branchId);
+  }
+};
+
+const removeWorkspaceTab = (workspace, tabId, branchId) => {
+  const tabIndex = workspace.tabs.findIndex((tab) => tab.id === tabId);
+  if (tabIndex === -1) return workspace;
+
+  const remainingTabs = workspace.tabs.filter((tab) => tab.id !== tabId);
+  if (remainingTabs.length === 0) {
+    const nextId = Math.max(...workspace.tabs.map((tab) => tab.id), 0) + 1;
+    const newTab = createSaleTab(nextId, branchId);
+    return { tabs: [newTab], activeId: newTab.id };
+  }
+
+  const activeId = workspace.activeId === tabId
+    ? remainingTabs[Math.min(tabIndex, remainingTabs.length - 1)].id
+    : workspace.activeId;
+
+  return { ...workspace, tabs: remainingTabs, activeId };
+};
 
 
 const HELADO_ADICIONALES = {
@@ -31,16 +103,14 @@ const HELADO_ADICIONALES = {
 const Sales = () => {
   const { currentUser, currentBranch, activeBranch, activeBranchId, availableBranches } = useAuth();
   const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
-  const [salesWorkspace, setSalesWorkspace] = useState({
-    tabs: [{ id: 1, name: 'Venta 1', cart: [], branchId: activeBranchId || '' }],
-    activeId: 1
-  });
-  const nextSaleId = useRef(2);
+  const draftStorageKey = getDraftStorageKey(currentUser);
+  const [salesWorkspace, setSalesWorkspace] = useState(() => loadWorkspace(draftStorageKey, activeBranchId || ''));
   const activeSale = salesWorkspace.tabs.find((tab) => tab.id === salesWorkspace.activeId);
   const cart = activeSale?.cart || [];
-  const selectedBranchId = activeSale?.cart?.length
+  const selectedBranchId = cart.length
     ? activeSale.branchId
     : activeBranchId || activeSale?.branchId || '';
+  const [tabToDelete, setTabToDelete] = useState(null);
   const [products, setProducts]               = useState([]);
   const [InvProducts, setInvProducts]         = useState([]);
   const [error, setError]                     = useState(null);
@@ -49,6 +119,16 @@ const Sales = () => {
   const [saleInfo, setSaleInfo]               = useState(null);
   const [showFlavorModal, setShowFlavorModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
+
+  useEffect(() => {
+    if (!draftStorageKey) return;
+    try {
+      localStorage.setItem(draftStorageKey, JSON.stringify(salesWorkspace));
+    } catch (err) {
+      console.error('No se pudieron guardar los borradores de ventas:', err);
+    }
+  }, [salesWorkspace, draftStorageKey]);
+
   const setCart = (nextCart) => {
     setSalesWorkspace((workspace) => ({
       ...workspace,
@@ -65,28 +145,35 @@ const Sales = () => {
   };
 
   const addSaleTab = () => {
-    const id = nextSaleId.current++;
-    setSalesWorkspace((workspace) => ({
-      tabs: [...workspace.tabs, { id, name: `Venta ${id}`, cart: [], branchId: activeBranchId || '' }],
-      activeId: id
-    }));
+    setSalesWorkspace((workspace) => {
+      const id = Math.max(...workspace.tabs.map((tab) => tab.id), 0) + 1;
+      const newTab = createSaleTab(id, activeBranchId || '');
+      return { tabs: [...workspace.tabs, newTab], activeId: id };
+    });
   };
 
   const completeActiveSale = (completedId) => {
-    setSalesWorkspace((workspace) => {
-      const tabs = workspace.tabs.filter((tab) => tab.id !== completedId);
-      if (tabs.length === 0) {
-        const id = nextSaleId.current++;
-        const newTab = { id, name: `Venta ${id}`, cart: [], branchId: activeBranchId || '' };
-        return { tabs: [newTab], activeId: newTab.id };
-      }
-
-      return {
-        tabs,
-        activeId: workspace.activeId === completedId ? tabs[0].id : workspace.activeId
-      };
-    });
+    setSalesWorkspace((workspace) => removeWorkspaceTab(workspace, completedId, activeBranchId || ''));
   };
+
+  const requestDeleteTab = (event, tabId) => {
+    event.stopPropagation();
+    setTabToDelete(tabId);
+  };
+
+  const cancelDeleteTab = () => {
+    setTabToDelete(null);
+  };
+
+  const confirmDeleteTab = () => {
+    if (tabToDelete == null) return;
+    setSalesWorkspace((workspace) => removeWorkspaceTab(workspace, tabToDelete, activeBranchId || ''));
+    setTabToDelete(null);
+  };
+
+  const tabToDeleteData = tabToDelete != null
+    ? salesWorkspace.tabs.find((tab) => tab.id === tabToDelete)
+    : null;
 
 
 
@@ -137,7 +224,11 @@ const Sales = () => {
 
   const addToCart = (product) => {
     if (isGlobalAdmin && !selectedBranchId) {
-      alert('Selecciona la sucursal antes de agregar productos a la venta.');
+      showAlert({
+        title: 'Sucursal requerida',
+        message: 'Selecciona la sucursal antes de agregar productos a la venta.',
+        variant: 'warning'
+      });
       return;
     }
     let sabores = "-";
@@ -215,19 +306,40 @@ const Sales = () => {
   const handleSaveSale = async () => {
     try {
       if (isGlobalAdmin && !selectedBranchId) {
-        alert('Selecciona la sucursal para esta venta.');
+        await showAlert({
+          title: 'Sucursal requerida',
+          message: 'Selecciona la sucursal para esta venta.',
+          variant: 'warning'
+        });
         return;
       }
       if (cart.length === 0) {
-        alert('Agrega al menos un producto a la venta.');
+        await showAlert({
+          title: 'Venta vacía',
+          message: 'Agrega al menos un producto a la venta.',
+          variant: 'warning'
+        });
         return;
       }
       const completedSaleId = salesWorkspace.activeId;
-      const payment = prompt("Ingrese el monto que pagó el cliente:");
+      const payment = await showPrompt({
+        title: 'Registrar venta',
+        message: 'Ingresa el monto que pagó el cliente:',
+        inputType: 'number',
+        placeholder: '0.00',
+        acceptLabel: 'Aceptar',
+        rejectLabel: 'Cancelar'
+      });
+      if (payment === null) return;
+
       const paymentFloat = parseFloat(payment);
 
-      if (isNaN(paymentFloat) || paymentFloat <= 0) {
-        alert("Monto inválido");
+      if (Number.isNaN(paymentFloat) || paymentFloat <= 0) {
+        await showAlert({
+          title: 'Monto inválido',
+          message: 'Ingresa un monto válido mayor a 0.',
+          variant: 'error'
+        });
         return;
       }
       const salePayload = {
@@ -254,7 +366,11 @@ const Sales = () => {
 
       const branchId = isGlobalAdmin ? Number(selectedBranchId) : currentBranch?.id;
       if (!branchId) {
-        alert('Tu usuario no tiene una sucursal asignada.');
+        await showAlert({
+          title: 'Sucursal requerida',
+          message: 'Tu usuario no tiene una sucursal asignada.',
+          variant: 'error'
+        });
         return;
       }
       const response = await saveSales(salePayload, isGlobalAdmin ? branchId : undefined);
@@ -269,7 +385,11 @@ const Sales = () => {
       setShowModal(true);
     } catch (err) {
       console.error(err);
-      alert("Error al guardar la venta ❌");
+      await showAlert({
+        title: 'Error',
+        message: 'No se pudo guardar la venta. Inténtalo nuevamente.',
+        variant: 'error'
+      });
     }
   };
 
@@ -282,30 +402,43 @@ const Sales = () => {
 
       <div className="mb-3 flex items-end gap-1 overflow-x-auto border-b border-base-300" role="tablist" aria-label="Ventas abiertas">
         {salesWorkspace.tabs.map((tab) => (
-          <button
+          <div
             key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={tab.id === salesWorkspace.activeId}
-            className={`min-w-32 border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+            className={`flex min-w-32 items-center gap-1 border-b-2 pl-4 pr-1 py-2 text-sm font-medium transition-colors ${
               tab.id === salesWorkspace.activeId
                 ? 'border-primary text-primary'
                 : 'border-transparent text-base-content/65 hover:border-base-300 hover:text-base-content'
             }`}
-            onClick={() => setSalesWorkspace((workspace) => ({ ...workspace, activeId: tab.id }))}
           >
-            <span>{tab.name}</span>
-            {tab.cart.length > 0 && (
-              <span className="ml-2 text-xs text-base-content/60">
-                {tab.cart.length} artículo{tab.cart.length === 1 ? '' : 's'}
-              </span>
-            )}
-            {isGlobalAdmin && tab.cart.length > 0 && (
-              <span className="block text-xs text-base-content/55">
-                {availableBranches.find((branch) => String(branch.id) === String(tab.branchId))?.name || 'Sucursal'}
-              </span>
-            )}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab.id === salesWorkspace.activeId}
+              className="flex-1 text-left"
+              onClick={() => setSalesWorkspace((workspace) => ({ ...workspace, activeId: tab.id }))}
+            >
+              <span>{tab.name}</span>
+              {tab.cart.length > 0 && (
+                <span className="ml-2 text-xs text-base-content/60">
+                  {tab.cart.length} artículo{tab.cart.length === 1 ? '' : 's'}
+                </span>
+              )}
+              {isGlobalAdmin && tab.cart.length > 0 && (
+                <span className="block text-xs text-base-content/55">
+                  {availableBranches.find((branch) => String(branch.id) === String(tab.branchId))?.name || 'Sucursal'}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs px-1 text-base-content/60 hover:text-error"
+              title={`Eliminar ${tab.name}`}
+              aria-label={`Eliminar ${tab.name}`}
+              onClick={(event) => requestDeleteTab(event, tab.id)}
+            >
+              <span aria-hidden="true" className="text-base leading-none">×</span>
+            </button>
+          </div>
         ))}
         <button
           type="button"
@@ -512,6 +645,50 @@ const Sales = () => {
         </div>
       )}
 
+
+      {tabToDelete != null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4"
+          onClick={cancelDeleteTab}
+        >
+          <div
+            className="relative w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-sale-tab-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 id="delete-sale-tab-title" className="text-xl font-bold text-red-600">
+              Eliminar venta
+            </h3>
+            <p className="mt-4 text-gray-700">
+              ¿Seguro que quieres borrar <strong>{tabToDeleteData?.name || 'esta venta'}</strong>?
+            </p>
+            <p className="mt-2 text-sm text-gray-500">
+              {tabToDeleteData?.cart?.length
+                ? `Se perderán ${tabToDeleteData.cart.length} artículo${tabToDeleteData.cart.length === 1 ? '' : 's'} del carrito. `
+                : 'Esta pestaña no tiene artículos. '}
+              Esta acción no se puede deshacer.
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100"
+                onClick={cancelDeleteTab}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700"
+                onClick={confirmDeleteTab}
+              >
+                Eliminar venta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 🔹 Modal de selección de sabores */}
     <FlavorModal
