@@ -14,6 +14,13 @@ const PaginatedTable = ({
   enableSorting = true,
   auditType,
   mobileRender,
+  maxRows,
+  showPagination = true,
+  emptyMessage,
+  pageIndex,
+  onPageIndexChange,
+  totalItems,
+  paginationBusy = false,
   containerClassName = 'max-w-7xl mx-auto p-4',
   tableClassName = 'table table-zebra max-w-7xl mx-auto border'
 }) => {
@@ -23,11 +30,13 @@ const PaginatedTable = ({
     && ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role));
   const [paginaActual, setPaginaActual] = useState(0);
   const [orden, setOrden] = useState(defaultSort);
+  const isControlledPage = pageIndex !== undefined && Boolean(onPageIndexChange);
+  const activePage = isControlledPage ? pageIndex : paginaActual;
 
   // Reiniciar la página cuando cambien los datos
   useEffect(() => {
-    setPaginaActual(0);
-  }, [data]);
+    if (!isControlledPage) setPaginaActual(0);
+  }, [data, isControlledPage]);
 
   // Obtener el tipo de ordenamiento
   const obtenerTipo = (key, valor) => {
@@ -89,13 +98,14 @@ const PaginatedTable = ({
     });
   }, [data, orden, sortConfig, enableSorting]);
 
-  const totalPaginas = Math.ceil(datosOrdenados.length / filasPorPagina);
+  const totalRegistros = totalItems ?? datosOrdenados.length;
+  const totalPaginas = Math.ceil(totalRegistros / filasPorPagina);
 
-  const inicio = paginaActual * filasPorPagina;
-  const datosVisibles = datosOrdenados.slice(
-    inicio,
-    inicio + filasPorPagina
-  );
+  const inicio = activePage * filasPorPagina;
+  const endIndex = maxRows == null
+    ? inicio + filasPorPagina
+    : Math.min(inicio + filasPorPagina, maxRows);
+  const datosVisibles = datosOrdenados.slice(inicio, endIndex);
 
   // Cambiar orden
   const cambiarOrden = (key) => {
@@ -107,7 +117,14 @@ const PaginatedTable = ({
           : 'asc'
     }));
 
-    setPaginaActual(0);
+    if (isControlledPage) onPageIndexChange(0);
+    else setPaginaActual(0);
+  };
+
+  const cambiarPagina = (nextPage) => {
+    const boundedPage = Math.max(0, Math.min(nextPage, Math.max(totalPaginas - 1, 0)));
+    if (isControlledPage) onPageIndexChange(boundedPage);
+    else setPaginaActual(boundedPage);
   };
 
   return (
@@ -122,6 +139,9 @@ const PaginatedTable = ({
       {mobileRender && (
         <div className="space-y-3 md:hidden">
           {datosVisibles.map((item, index) => mobileRender(item, index))}
+          {datosVisibles.length === 0 && emptyMessage && (
+            <p className="py-10 text-center text-base-content/60">{emptyMessage}</p>
+          )}
         </div>
       )}
 
@@ -193,35 +213,39 @@ const PaginatedTable = ({
             children[actionCellIndex] = React.cloneElement(actionCell, {}, cellContents);
             return React.cloneElement(row, {}, children);
           })}
+          {datosVisibles.length === 0 && emptyMessage && (
+            <tr>
+              <td colSpan={columns.length} className="py-10 text-center text-base-content/60">
+                {emptyMessage}
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
       </div>
 
-      {/* Paginación */}
-      <div className="mt-6 flex justify-center items-center space-x-4">
+      {showPagination && <div className="mt-6 flex justify-center items-center space-x-4">
         <button
           className="btn btn-sm"
-          onClick={() => setPaginaActual(prev => Math.max(prev - 1, 0))}
-          disabled={paginaActual === 0}
+          onClick={() => cambiarPagina(activePage - 1)}
+          disabled={activePage === 0 || paginationBusy}
         >
           « Anterior
         </button>
 
         <span className="text-sm">
-          Página <strong>{totalPaginas === 0 ? 0 : paginaActual + 1}</strong> de{' '}
+          Página <strong>{totalPaginas === 0 ? 0 : activePage + 1}</strong> de{' '}
           <strong>{totalPaginas}</strong>
         </span>
 
         <button
           className="btn btn-sm"
-          onClick={() =>
-            setPaginaActual(prev => Math.min(prev + 1, totalPaginas - 1))
-          }
-          disabled={paginaActual >= totalPaginas - 1}
+          onClick={() => cambiarPagina(activePage + 1)}
+          disabled={activePage >= totalPaginas - 1 || paginationBusy}
         >
           Siguiente »
         </button>
-      </div>
+      </div>}
     </div>
   );
 };

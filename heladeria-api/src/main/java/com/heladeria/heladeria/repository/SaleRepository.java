@@ -1,6 +1,8 @@
 package com.heladeria.heladeria.repository;
 
 import com.heladeria.heladeria.model.Sale;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +15,8 @@ public interface SaleRepository extends JpaRepository<Sale,Long> {
 
     List<Sale> findByBranch_IdOrderByCreatedAtDesc(Long branchId);
     List<Sale> findByUser_IdUserOrderByCreatedAtDesc(Long userId);
+        Page<Sale> findByBranch_Id(Long branchId, Pageable pageable);
+        Page<Sale> findByUser_IdUser(Long userId, Pageable pageable);
 
     List<Sale> findByBranchIdAndCreatedAtBetween(
             Long branchId,

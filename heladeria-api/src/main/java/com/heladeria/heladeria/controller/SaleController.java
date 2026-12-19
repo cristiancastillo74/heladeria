@@ -12,6 +12,10 @@ import com.heladeria.heladeria.repository.SaleRepository;
 import com.heladeria.heladeria.repository.UserRepository;
 import com.heladeria.heladeria.service.SaleService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
@@ -35,11 +39,16 @@ public class SaleController {
     private BranchRepository branchRepository;
 
     @GetMapping("/sale")
-    public List<SaleHistoryDTO> getSales(
+    public Page<SaleHistoryDTO> getSales(
             @RequestParam(value = "branchId", required = false) Long branchId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
             Authentication authentication){
         User actor = getActor(authentication);
-        List<Sale> sales;
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<Sale> sales;
         if (actor.getRole() == Role.ADMIN_GLOBAL) {
             if (branchId == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona una sucursal");
@@ -47,11 +56,11 @@ public class SaleController {
             if (!branchRepository.existsById(branchId)) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sucursal no encontrada");
             }
-            sales = saleService.listarVentasPorSucursal(branchId);
+            sales = saleService.listarVentasPorSucursal(branchId, pageable);
         } else {
-            sales = saleService.listarVentasPorUsuario(actor.getIdUser());
+            sales = saleService.listarVentasPorUsuario(actor.getIdUser(), pageable);
         }
-        return sales.stream().map(this::toHistory).toList();
+        return sales.map(this::toHistory);
     }
 
     @GetMapping("/sale/{id}")

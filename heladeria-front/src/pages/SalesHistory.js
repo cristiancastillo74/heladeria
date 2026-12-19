@@ -1,14 +1,17 @@
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { DeleteIcon, EditIcon } from '../assets/icons';
 import { useAuth } from '../context/AuthContext';
 import { deleteSale, getSalesHistory } from '../services/saleService';
 import { API_URL } from '../config/api';
 import AuditLogButton from '../component/AuditLogButton';
+import PaginatedTable from '../component/PaginatedTable';
 
 const currency = (amount) => `$${Number(amount || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : '—';
+const API_PAGE_SIZE = 50;
+const DISPLAY_PAGE_SIZE = 10;
 
 export default function SalesHistory() {
   const { currentUser, activeBranchId, activeBranch } = useAuth();
@@ -17,6 +20,11 @@ export default function SalesHistory() {
 
   const branchId = activeBranchId || '';
   const [sales, setSales] = useState([]);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [nextApiPage, setNextApiPage] = useState(0);
+  const [totalSales, setTotalSales] = useState(0);
+  const [hasMoreApiPages, setHasMoreApiPages] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedSale, setSelectedSale] = useState(null);
   const [editingSale, setEditingSale] = useState(null);
   const [editItems, setEditItems] = useState([]);
@@ -27,27 +35,53 @@ export default function SalesHistory() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  // Ordenamiento
-  const [sortField, setSortField] = useState('createdAt');
-  const [sortDirection, setSortDirection] = useState('desc');
-
-  const loadSales = async (selectedBranchId = branchId) => {
+  const loadSales = async (selectedBranchId = branchId, page = 0, append = false) => {
     setError('');
-    setLoading(true);
+    if (append) setLoadingMore(true);
+    else {
+      setLoading(true);
+      setSales([]);
+      setCurrentPage(0);
+      setTotalSales(0);
+      setHasMoreApiPages(false);
+    }
 
     try {
       const data = await getSalesHistory(
-        isGlobalAdmin ? selectedBranchId || undefined : undefined
+        isGlobalAdmin ? selectedBranchId || undefined : undefined,
+        page,
+        API_PAGE_SIZE
       );
 
-      setSales(data);
+      setSales((currentSales) => append
+        ? [...currentSales, ...data.content]
+        : data.content);
+      setTotalSales(data.totalElements);
+      setNextApiPage(page + 1);
+      setHasMoreApiPages(!data.last);
+      return true;
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
         'No se pudieron cargar las ventas.'
       );
+      return false;
     } finally {
-      setLoading(false);
+      if (append) setLoadingMore(false);
+      else setLoading(false);
+    }
+  };
+
+  const changeSalesPage = async (targetPage) => {
+    const firstRecordIndex = targetPage * DISPLAY_PAGE_SIZE;
+    if (firstRecordIndex < sales.length) {
+      setCurrentPage(targetPage);
+      return;
+    }
+
+    if (hasMoreApiPages && !loadingMore) {
+      const loaded = await loadSales(branchId, nextApiPage, true);
+      if (loaded) setCurrentPage(targetPage);
     }
   };
 
@@ -62,71 +96,17 @@ export default function SalesHistory() {
 
     if (isGlobalAdmin && !branchId) {
       setSales([]);
+      setCurrentPage(0);
+      setTotalSales(0);
+      setHasMoreApiPages(false);
+      setLoading(false);
     }
   }, [branchId, isGlobalAdmin]);
 
-  // Ordenar ventas
-  const sortedSales = useMemo(() => {
-    return [...sales].sort((a, b) => {
-      let valueA;
-      let valueB;
-
-      switch (sortField) {
-        case 'createdAt':
-          valueA = new Date(a.createdAt || 0).getTime();
-          valueB = new Date(b.createdAt || 0).getTime();
-          break;
-
-        case 'id':
-          valueA = Number(a.id);
-          valueB = Number(b.id);
-          break;
-
-        case 'totalAmount':
-          valueA = Number(a.totalAmount || 0);
-          valueB = Number(b.totalAmount || 0);
-          break;
-
-        case 'items':
-          valueA = (a.items || []).reduce(
-            (total, item) => total + Number(item.quantity || 0),
-            0
-          );
-
-          valueB = (b.items || []).reduce(
-            (total, item) => total + Number(item.quantity || 0),
-            0
-          );
-          break;
-
-        default:
-          return 0;
-      }
-
-      const result = valueA - valueB;
-
-      return sortDirection === 'asc' ? result : -result;
-    });
-  }, [sales, sortField, sortDirection]);
-
-  // Cambiar ordenamiento
-  const handleSort = (field) => {
-    if (sortField === field) {
-      setSortDirection((prev) =>
-        prev === 'asc' ? 'desc' : 'asc'
-      );
-    } else {
-      setSortField(field);
-      setSortDirection('desc');
-    }
-  };
-
-  // Indicador visual del orden
-  const sortIcon = (field) => {
-    if (sortField !== field) return '↕';
-
-    return sortDirection === 'asc' ? '▲' : '▼';
-  };
+  const salesWithItemCount = sales.map((sale) => ({
+    ...sale,
+    itemCount: (sale.items || []).reduce((count, item) => count + Number(item.quantity || 0), 0)
+  }));
 
   const openEdit = (sale) => {
     setEditingSale(sale);
@@ -313,148 +293,80 @@ export default function SalesHistory() {
         </p>
       ) : (
         <>
-          {/* Tabla de ventas */}
-          <div className="overflow-x-auto border border-base-300">
-            <table className="table table-zebra">
-
-              <thead>
-                <tr>
-                  <th>
-                    <button
-                      className="flex items-center gap-2"
-                      onClick={() => handleSort('id')}
-                    >
-                      Venta {sortIcon('id')}
-                    </button>
-                  </th>
-
-                  <th>
-                    <button
-                      className="flex items-center gap-2"
-                      onClick={() => handleSort('createdAt')}
-                    >
-                      Fecha {sortIcon('createdAt')}
-                    </button>
-                  </th>
-
-                  {isGlobalAdmin && <th>Usuario</th>}
-
-                  <th>
-                    <button
-                      className="flex items-center gap-2"
-                      onClick={() => handleSort('items')}
-                    >
-                      Artículos {sortIcon('items')}
-                    </button>
-                  </th>
-
-                  <th>
-                    <button
-                      className="flex items-center gap-2"
-                      onClick={() => handleSort('totalAmount')}
-                    >
-                      Total {sortIcon('totalAmount')}
-                    </button>
-                  </th>
-
-                  <th>Pagó</th>
-                  <th>Vuelto</th>
-                  <th>Detalle</th>
-
-                  {(canViewAudit || isGlobalAdmin) && <th>Acciones</th>}
-                </tr>
-              </thead>
-
-              <tbody>
-                {sortedSales.map((sale) => (
-                  <tr key={sale.id}>
-                    <td className="font-semibold">
-                      #{sale.id}
-                    </td>
-
-                    <td>
-                      {dateTime(sale.createdAt)}
-                    </td>
-
-                    {isGlobalAdmin && (
-                      <td>{sale.username}</td>
-                    )}
-
-                    <td>
-                      {sale.items.reduce(
-                        (count, item) =>
-                          count + Number(item.quantity || 0),
-                        0
-                      )}
-                    </td>
-
-                    <td>
-                      {currency(sale.totalAmount)}
-                    </td>
-
-                    <td>
-                      {currency(sale.paymentAmount)}
-                    </td>
-
-                    <td className="font-medium text-success">
-                      {currency(sale.changeAmount)}
-                    </td>
-
-                    <td>
-                      <button
-                        className="btn btn-sm btn-outline"
-                        onClick={() => setSelectedSale(sale)}
-                      >
-                        Ver venta
-                      </button>
-                    </td>
-
-                    {(canViewAudit || isGlobalAdmin) && (
-                      <td className="whitespace-nowrap">
-                        {canViewAudit && (
-                          <AuditLogButton
-                            targetType="SaleController:helados-sale"
-                            targetId={sale.id}
-                            targetLabel={`Venta #${sale.id}`}
-                          />
-                        )}
-                        {isGlobalAdmin && <>
-                        <button
-                          className="btn btn-outline btn-warning btn-sm"
-                          title="Editar pago y vuelto"
-                          aria-label="Editar pago y vuelto"
-                          onClick={() => openEdit(sale)}
-                        >
-                          <EditIcon className="h-5 w-5" />
-                        </button>
-
-                        <button
-                          className="btn btn-outline btn-error btn-sm"
-                          title="Eliminar venta"
-                          aria-label="Eliminar venta"
-                          onClick={() => setPendingDelete(sale)}
-                        >
-                          <DeleteIcon className="h-5 w-5" />
-                        </button>
-                        </>}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-
-                {sortedSales.length === 0 && (
-                  <tr>
-                    <td
-                      colSpan={isGlobalAdmin ? 9 : 7}
-                      className="py-10 text-center text-base-content/60"
-                    >
-                      No hay ventas para mostrar.
-                    </td>
-                  </tr>
+          <PaginatedTable
+            data={salesWithItemCount}
+            filasPorPagina={DISPLAY_PAGE_SIZE}
+            pageIndex={currentPage}
+            onPageIndexChange={changeSalesPage}
+            totalItems={totalSales}
+            paginationBusy={loadingMore}
+            emptyMessage="No hay ventas para mostrar."
+            auditType="SaleController:helados-sale"
+            containerClassName="w-full min-w-0 max-w-none p-0"
+            tableClassName="table table-zebra w-full min-w-[900px] border text-sm"
+            columns={[
+              'VENTA', 'FECHA', ...(isGlobalAdmin ? ['USUARIO'] : []),
+              'ARTÍCULOS', 'TOTAL', 'PAGÓ', 'VUELTO', 'DETALLE',
+              ...((canViewAudit || isGlobalAdmin) ? ['ACCIONES'] : [])
+            ]}
+            defaultSort={{ key: 'createdAt', direction: 'desc' }}
+            sortConfig={[
+              { label: 'VENTA', key: 'id', type: 'number' },
+              { label: 'FECHA', key: 'createdAt', type: 'date' },
+              { label: 'USUARIO', key: 'username', type: 'string' },
+              { label: 'ARTÍCULOS', key: 'itemCount', type: 'number' },
+              { label: 'TOTAL', key: 'totalAmount', type: 'number' },
+              { label: 'PAGÓ', key: 'paymentAmount', type: 'number' },
+              { label: 'VUELTO', key: 'changeAmount', type: 'number' }
+            ]}
+            renderRow={(sale) => (
+              <tr key={sale.id}>
+                <td className="font-semibold">#{sale.id}</td>
+                <td className="whitespace-nowrap">{dateTime(sale.createdAt)}</td>
+                {isGlobalAdmin && <td>{sale.username}</td>}
+                <td>{sale.itemCount}</td>
+                <td>{currency(sale.totalAmount)}</td>
+                <td>{currency(sale.paymentAmount)}</td>
+                <td className="font-medium text-success">{currency(sale.changeAmount)}</td>
+                <td><button className="btn btn-sm btn-outline" onClick={() => setSelectedSale(sale)}>Ver venta</button></td>
+                {(canViewAudit || isGlobalAdmin) && (
+                  <td className="whitespace-nowrap">
+                    {isGlobalAdmin && <>
+                      <button className="btn btn-outline btn-warning btn-sm" title="Editar pago y vuelto" aria-label="Editar pago y vuelto" onClick={() => openEdit(sale)}><EditIcon className="h-5 w-5" /></button>
+                      <button className="btn btn-outline btn-error btn-sm" title="Eliminar venta" aria-label="Eliminar venta" onClick={() => setPendingDelete(sale)}><DeleteIcon className="h-5 w-5" /></button>
+                    </>}
+                  </td>
                 )}
-              </tbody>
-            </table>
-          </div>
+              </tr>
+            )}
+            mobileRender={(sale) => (
+              <article key={sale.id} className="min-w-0 rounded-md border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="font-semibold">Venta #{sale.id}</h2>
+                    <p className="mt-1 text-xs text-base-content/65">{dateTime(sale.createdAt)}</p>
+                    {isGlobalAdmin && <p className="mt-1 truncate text-sm">{sale.username}</p>}
+                  </div>
+                  <p className="shrink-0 text-lg font-semibold">{currency(sale.totalAmount)}</p>
+                </div>
+                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                  <div><dt className="text-xs text-base-content/60">Artículos</dt><dd>{sale.itemCount}</dd></div>
+                  <div><dt className="text-xs text-base-content/60">Pagó</dt><dd>{currency(sale.paymentAmount)}</dd></div>
+                  <div><dt className="text-xs text-base-content/60">Vuelto</dt><dd className="text-success">{currency(sale.changeAmount)}</dd></div>
+                  <div><dt className="text-xs text-base-content/60">Sucursal</dt><dd className="truncate">{sale.branchName}</dd></div>
+                </dl>
+                <div className="mt-3 flex justify-end gap-2 border-t border-base-300 pt-2">
+                  <button className="btn btn-sm btn-outline" onClick={() => setSelectedSale(sale)}>Ver venta</button>
+                  {canViewAudit && <AuditLogButton targetType="SaleController:helados-sale" targetId={sale.id} targetLabel={`Venta #${sale.id}`} />}
+                  {isGlobalAdmin && <>
+                    <button className="btn btn-outline btn-warning btn-sm" title="Editar pago y vuelto" aria-label="Editar pago y vuelto" onClick={() => openEdit(sale)}><EditIcon className="h-5 w-5" /></button>
+                    <button className="btn btn-outline btn-error btn-sm" title="Eliminar venta" aria-label="Eliminar venta" onClick={() => setPendingDelete(sale)}><DeleteIcon className="h-5 w-5" /></button>
+                  </>}
+                </div>
+              </article>
+            )}
+          />
+
         </>
       )}
 

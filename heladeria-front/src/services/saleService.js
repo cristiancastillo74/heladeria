@@ -24,9 +24,13 @@ export const saveSales = async (sale, branchId) => {
   }
 };
 
-export const getSalesHistory = async (branchId) => {
+export const getSalesHistory = async (branchId, page = 0, size = 50) => {
   const response = await axios.get(API_ENDPOINT, {
-    params: branchId ? { branchId } : {}
+    params: {
+      ...(branchId ? { branchId } : {}),
+      page,
+      size
+    }
   });
 
   return response.data;

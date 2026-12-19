@@ -7,6 +7,8 @@ import com.heladeria.heladeria.model.*;
 import com.heladeria.heladeria.repository.*;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -93,6 +95,16 @@ public class SaleServiceImp implements SaleService {
     @Override
     public List<Sale> listarVentasPorUsuario(Long userId) {
         return saleRepository.findByUser_IdUserOrderByCreatedAtDesc(userId);
+    }
+
+    @Override
+    public Page<Sale> listarVentasPorSucursal(Long branchId, Pageable pageable) {
+        return saleRepository.findByBranch_Id(branchId, pageable);
+    }
+
+    @Override
+    public Page<Sale> listarVentasPorUsuario(Long userId, Pageable pageable) {
+        return saleRepository.findByUser_IdUser(userId, pageable);
     }
 
     @Override
