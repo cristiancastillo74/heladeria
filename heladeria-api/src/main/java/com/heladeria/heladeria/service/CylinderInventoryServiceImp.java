@@ -47,27 +47,39 @@ public class CylinderInventoryServiceImp implements CylinderInventoryService{
         List<CylinderInventory> resultado = new ArrayList<>();
 
         for (Map.Entry<String, List<CylinderInventory>> entry : agrupadoPorSabor.entrySet()) {
-            String sabor = entry.getKey();
             List<CylinderInventory> cilindrosDelSabor = entry.getValue();
 
-            // 3. Revisar si hay alguno en estado EN_USO
-            boolean hayEnUso = cilindrosDelSabor.stream()
-                    .anyMatch(cy -> cy.getStatus() == Status.CYLINDER_EN_USO);
+            // Si hay cilindros con contenido disponible, priorizarlos
+            List<CylinderInventory> conContenido = cilindrosDelSabor.stream()
+                    .filter(cy -> cy.getFraction() != null && cy.getFraction() > 0)
+                    .toList();
+            List<CylinderInventory> candidatos = conContenido.isEmpty()
+                    ? cilindrosDelSabor
+                    : conContenido;
 
-            // 4. Filtrar según la regla
-            List<CylinderInventory> filtrados;
+            // Solo se muestra un cilindro por sabor para registrar la venta
+            java.util.Optional<CylinderInventory> enUso = candidatos.stream()
+                    .filter(cy -> cy.getStatus() == Status.CYLINDER_EN_USO)
+                    .min(java.util.Comparator
+                            .comparingDouble((CylinderInventory cy) -> cy.getFraction() == null
+                                    ? Double.MAX_VALUE : cy.getFraction())
+                            .thenComparing(CylinderInventory::getId,
+                                    java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
 
-            if (hayEnUso) {
-                // Si hay en uso, excluir los llenos
-                filtrados = cilindrosDelSabor.stream()
-                        .filter(cy -> cy.getStatus() != Status.CYLINDER_LLENO)
-                        .collect(Collectors.toList());
-            } else {
-                // Si no hay en uso, incluir todos (menos vacíos que ya excluimos)
-                filtrados = cilindrosDelSabor;
+            if (enUso.isPresent()) {
+                resultado.add(enUso.get());
+                continue;
             }
 
-            resultado.addAll(filtrados);
+            candidatos.stream()
+                    .min(java.util.Comparator
+                            .comparing((CylinderInventory cy) ->
+                                    cy.getStatus() == Status.CILINDRO_OTRO ? 0 : 1)
+                            .thenComparing(CylinderInventory::getCreatedAt,
+                                    java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()))
+                            .thenComparing(CylinderInventory::getId,
+                                    java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                    .ifPresent(resultado::add);
         }
 
         return resultado;

@@ -4,6 +4,7 @@ import com.heladeria.heladeria.model.Sale;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface SaleService {
@@ -13,6 +14,10 @@ public interface SaleService {
     public List<Sale> listarVentasPorUsuario(Long userId);
     Page<Sale> listarVentasPorSucursal(Long branchId, Pageable pageable);
     Page<Sale> listarVentasPorUsuario(Long userId, Pageable pageable);
+    Page<Sale> listarVentasPorSucursal(Long branchId, LocalDateTime startDate,
+            LocalDateTime endDate, String username, Pageable pageable);
+    Page<Sale> listarVentasPorUsuario(Long userId, LocalDateTime startDate,
+            LocalDateTime endDate, String username, Pageable pageable);
 
     public Sale buscarSalePorId(Long idSale);
 

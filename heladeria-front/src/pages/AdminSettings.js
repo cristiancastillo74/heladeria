@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import AuditLogButton from '../component/AuditLogButton';
 import PaginatedTable from '../component/PaginatedTable';
+import ProductExtrasSettings from '../component/ProductExtrasSettings';
 import { showAlert } from '../component/DialogHost';
+import { matchesText } from '../utils/tableFilters';
 import {
   branchAdminService,
   categoryAdminService,
@@ -19,6 +21,7 @@ const sections = [
   { id: 'categories', label: 'Categorías' },
   { id: 'productStatuses', label: 'Estados de producto' },
   { id: 'cylinderTypes', label: 'Tipos de cilindro' },
+  { id: 'productExtras', label: 'Productos extras' },
   { id: 'productThresholds', label: 'Mínimos por producto' },
   { id: 'cylinderThresholds', label: 'Alertas de cilindro' }
 ];
@@ -95,6 +98,7 @@ export default function AdminSettings() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [thresholdValues, setThresholdValues] = useState({});
+  const [filters, setFilters] = useState({ name: '' });
 
   const isThresholdSectionFor = (section) => ['productThresholds', 'cylinderThresholds'].includes(section);
   const loadThresholds = async (section) => section === 'productThresholds'
@@ -116,6 +120,10 @@ export default function AdminSettings() {
   };
 
   useEffect(() => {
+    if (activeSection === 'productExtras') {
+      setIsLoading(false);
+      return;
+    }
     loadSection(activeSection);
   }, [activeSection]);
 
@@ -124,6 +132,7 @@ export default function AdminSettings() {
     setEditingId(null);
     setEntry(blankEntry);
     setThresholdValues({});
+    setFilters({ name: '' });
     setError('');
     setSuccess('');
   };
@@ -218,8 +227,16 @@ export default function AdminSettings() {
     }
   };
 
-  const rows = data[activeSection];
+  const rows = data[activeSection] || [];
   const isBranchSection = activeSection === 'branches';
+  const filteredRows = useMemo(() => rows.filter((item) => {
+    if (activeSection === 'branches') {
+      return matchesText(item.name, filters.name)
+        && matchesText(item.location, filters.location)
+        && matchesText(item.phone, filters.phone);
+    }
+    return matchesText(item.name, filters.name);
+  }), [rows, filters, activeSection]);
   const isCylinderSection = activeSection === 'cylinderTypes';
   const isThresholdSection = isThresholdSectionFor(activeSection);
 
@@ -247,6 +264,9 @@ export default function AdminSettings() {
       {error && <div className="alert alert-error mb-4" role="alert">{error}</div>}
       {success && <div className="alert alert-success mb-4" role="status">{success}</div>}
 
+      {activeSection === 'productExtras' ? (
+        <ProductExtrasSettings />
+      ) : (
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section>
           <h2 className="mb-3 text-lg font-semibold">{sections.find((section) => section.id === activeSection)?.label}</h2>
@@ -254,7 +274,29 @@ export default function AdminSettings() {
             <PaginatedTable
               key={activeSection}
               auditType={auditTypes[activeSection]}
-              data={rows}
+              data={filteredRows}
+              filterTitle={`Filtrar ${sections.find((section) => section.id === activeSection)?.label.toLowerCase() || 'registros'}`}
+              filterFields={[
+                {
+                  key: 'name',
+                  label: 'Nombre',
+                  type: 'text',
+                  placeholder: 'Buscar por nombre...'
+                },
+                ...(isBranchSection ? [
+                  { key: 'location', label: 'Ubicación', type: 'text', placeholder: 'Buscar ubicación...' },
+                  { key: 'phone', label: 'Teléfono', type: 'text', placeholder: 'Buscar teléfono...' }
+                ] : [])
+              ]}
+              filterValues={filters}
+              onFilterApply={(nextFilters) => setFilters({
+                name: nextFilters.name || '',
+                ...(isBranchSection ? {
+                  location: nextFilters.location || '',
+                  phone: nextFilters.phone || ''
+                } : {})
+              })}
+              onFilterClear={() => setFilters({ name: '', location: '', phone: '' })}
               columns={tableColumns[activeSection]}
               sortConfig={tableSortConfigs[activeSection]}
               defaultSort={{ key: 'id', direction: 'asc' }}
@@ -438,6 +480,7 @@ export default function AdminSettings() {
           </div>
         </form>}
       </div>
+      )}
     </main>
   );
 }

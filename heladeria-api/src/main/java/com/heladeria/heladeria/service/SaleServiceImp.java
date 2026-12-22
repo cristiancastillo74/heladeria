@@ -2,7 +2,6 @@
 package com.heladeria.heladeria.service;
 
 import com.heladeria.heladeria.dto.BallSelection;
-import com.heladeria.heladeria.dto.ProductQuantity;
 import com.heladeria.heladeria.model.*;
 import com.heladeria.heladeria.repository.*;
 import jakarta.transaction.Transactional;
@@ -15,7 +14,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -45,42 +43,8 @@ public class SaleServiceImp implements SaleService {
     @Autowired
     private CylinderRepository cylinderRepository;
 
-    // Configuración de adicionales obligatorios por tipo de helado
-    private static final Map<String, List<ProductQuantity>> HELADO_ADICIONALES = Map.of(
-            "VT", List.of(
-                    new ProductQuantity("DVT", 1),
-                    new ProductQuantity("TVPC", 1)
-            ),
-            "PI", List.of(
-                    new ProductQuantity("DPI", 1),
-                    new ProductQuantity("BRQ", 1),
-                    new ProductQuantity("MIEL", 1),
-                    new ProductQuantity("TVPC", 1)
-            ),
-            "H14", List.of(
-                    new ProductQuantity("R14", 1),
-                    new ProductQuantity("BRQ", 2),
-                    new ProductQuantity("TVPC", 1)
-            ),
-            "H12", List.of(
-                    new ProductQuantity("R12", 1),
-                    new ProductQuantity("BRQ", 3),
-                    new ProductQuantity("MIEL", 1),
-                    new ProductQuantity("TME", 1)
-            ),
-            "SE", List.of(),
-            "DO", List.of(),
-            "TR", List.of(),
-            "BA", List.of(
-                new ProductQuantity("RBA", 1)
-            ),
-            "SUN", List.of(
-                new ProductQuantity("RSU", 1)
-            ),
-            "SUNJ", List.of(
-                new ProductQuantity("RSJ", 1)
-            )
-    );
+    @Autowired
+    private ProductExtraRepository productExtraRepository;
 
     @Override
     public List<Sale> listarSale() {
@@ -105,6 +69,20 @@ public class SaleServiceImp implements SaleService {
     @Override
     public Page<Sale> listarVentasPorUsuario(Long userId, Pageable pageable) {
         return saleRepository.findByUser_IdUser(userId, pageable);
+    }
+
+    @Override
+    public Page<Sale> listarVentasPorSucursal(Long branchId, LocalDateTime startDate,
+            LocalDateTime endDate, String username, Pageable pageable) {
+        return saleRepository.buscarVentasPorSucursalFiltradas(
+                branchId, startDate, endDate, username, pageable);
+    }
+
+    @Override
+    public Page<Sale> listarVentasPorUsuario(Long userId, LocalDateTime startDate,
+            LocalDateTime endDate, String username, Pageable pageable) {
+        return saleRepository.buscarVentasPorUsuarioFiltradas(
+                userId, startDate, endDate, username, pageable);
     }
 
     @Override
@@ -214,22 +192,22 @@ public class SaleServiceImp implements SaleService {
     }
 
     private void restaurarAdicionalesHelado(Product product, SaleItem item, Branch branch) {
-        String codigoHelado = product.getCode() == null
-                ? ""
-                : product.getCode().trim().toUpperCase();
-        List<ProductQuantity> adicionales = HELADO_ADICIONALES.get(codigoHelado);
-
-        if (adicionales == null) {
+        if (product == null || product.getId() == null) {
             return;
         }
 
-        for (ProductQuantity adicional : adicionales) {
-            productRepository.findByCode(adicional.getProductCode())
-                    .flatMap(adicionalProduct ->
-                            productInventoryRepository.findByProductAndBranch(adicionalProduct, branch))
+        List<ProductExtra> adicionales = productExtraRepository
+                .findByIceCreamProduct_IdOrderByExtraProduct_NameAscIdAsc(product.getId());
+
+        for (ProductExtra adicional : adicionales) {
+            Product adicionalProduct = adicional.getExtraProduct();
+            if (adicionalProduct == null) continue;
+            int cantidad = adicional.getQuantity() == null ? 0 : adicional.getQuantity();
+            if (cantidad <= 0) continue;
+
+            productInventoryRepository.findByProductAndBranch(adicionalProduct, branch)
                     .ifPresent(inventory -> {
-                        inventory.setStock(inventory.getStock()
-                                + adicional.getQuantity() * item.getQuantity());
+                        inventory.setStock(inventory.getStock() + cantidad * item.getQuantity());
                         productInventoryRepository.save(inventory);
                     });
         }
@@ -396,35 +374,30 @@ public class SaleServiceImp implements SaleService {
                 }
 
                 // ==========================================
-                // DESCONTAR ADICIONALES OBLIGATORIOS
+                // DESCONTAR ADICIONALES CONFIGURADOS
                 // ==========================================
 
-                String codigoHelado = product.getCode() == null
-                        ? ""
-                        : product.getCode().trim().toUpperCase();
+                List<ProductExtra> adicionales = productExtraRepository
+                        .findByIceCreamProduct_IdOrderByExtraProduct_NameAscIdAsc(product.getId());
 
-                List<ProductQuantity> adicionales =
-                        HELADO_ADICIONALES.get(codigoHelado);
+                for (ProductExtra adicional : adicionales) {
 
-                // Error únicamente si el código no está configurado
-                if (adicionales == null) {
-                    throw new RuntimeException(
-                            "No existen productos adicionales configurados para el helado: "
-                                    + product.getName()
-                                    + " (Código: " + codigoHelado + ")"
-                    );
-                }
+                    Product adicionalProduct = adicional.getExtraProduct();
 
-                // Si la lista está vacía (SE, DO, TR),
-                // no se descuenta ningún adicional.
-                for (ProductQuantity adicional : adicionales) {
+                    if (adicionalProduct == null) {
+                        throw new RuntimeException(
+                                "No existe el producto adicional configurado para el helado: "
+                                        + product.getName()
+                        );
+                    }
 
-                    Product adicionalProduct = productRepository
-                            .findByCode(adicional.getProductCode())
-                            .orElseThrow(() -> new RuntimeException(
-                                    "No existe el producto adicional con código: "
-                                            + adicional.getProductCode()
-                            ));
+                    int cantidadAdicional = adicional.getQuantity() == null
+                            ? 0
+                            : adicional.getQuantity();
+
+                    if (cantidadAdicional <= 0) {
+                        continue;
+                    }
 
                     ProductInventory pi = productInventoryRepository
                             .findByProductAndBranch(adicionalProduct, branch)
@@ -435,7 +408,7 @@ public class SaleServiceImp implements SaleService {
                                             + branch.getName()
                             ));
 
-                    int cantidadTotal = adicional.getQuantity() * item.getQuantity();
+                    int cantidadTotal = cantidadAdicional * item.getQuantity();
 
                     if (pi.getStock() < cantidadTotal) {
                         throw new RuntimeException(

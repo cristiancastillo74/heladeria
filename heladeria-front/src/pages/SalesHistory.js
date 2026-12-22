@@ -34,8 +34,9 @@ export default function SalesHistory() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [filters, setFilters] = useState({ date: '', username: '' });
 
-  const loadSales = async (selectedBranchId = branchId, page = 0, append = false) => {
+  const loadSales = async (selectedBranchId = branchId, page = 0, append = false, activeFilters = filters) => {
     setError('');
     if (append) setLoadingMore(true);
     else {
@@ -50,7 +51,8 @@ export default function SalesHistory() {
       const data = await getSalesHistory(
         isGlobalAdmin ? selectedBranchId || undefined : undefined,
         page,
-        API_PAGE_SIZE
+        API_PAGE_SIZE,
+        activeFilters
       );
 
       setSales((currentSales) => append
@@ -80,18 +82,18 @@ export default function SalesHistory() {
     }
 
     if (hasMoreApiPages && !loadingMore) {
-      const loaded = await loadSales(branchId, nextApiPage, true);
+      const loaded = await loadSales(branchId, nextApiPage, true, filters);
       if (loaded) setCurrentPage(targetPage);
     }
   };
 
   useEffect(() => {
     if (!isGlobalAdmin) {
-      loadSales();
+      loadSales(branchId, 0, false, filters);
       return;
     }
     if (isGlobalAdmin && branchId) {
-      loadSales(branchId);
+      loadSales(branchId, 0, false, filters);
     }
 
     if (isGlobalAdmin && !branchId) {
@@ -101,7 +103,7 @@ export default function SalesHistory() {
       setHasMoreApiPages(false);
       setLoading(false);
     }
-  }, [branchId, isGlobalAdmin]);
+  }, [branchId, isGlobalAdmin, filters]);
 
   const salesWithItemCount = sales.map((sale) => ({
     ...sale,
@@ -301,6 +303,17 @@ export default function SalesHistory() {
             totalItems={totalSales}
             paginationBusy={loadingMore}
             emptyMessage="No hay ventas para mostrar."
+            filterTitle="Filtrar ventas"
+            filterFields={[
+              { key: 'date', label: 'Fecha', type: 'date' },
+              { key: 'username', label: 'Usuario', type: 'text', placeholder: 'Buscar usuario...' }
+            ]}
+            filterValues={filters}
+            onFilterApply={(nextFilters) => setFilters({
+              date: nextFilters.date || '',
+              username: (nextFilters.username || '').trim()
+            })}
+            onFilterClear={() => setFilters({ date: '', username: '' })}
             auditType="SaleController:helados-sale"
             containerClassName="w-full min-w-0 max-w-none p-0"
             tableClassName="table table-zebra w-full min-w-[900px] border text-sm"

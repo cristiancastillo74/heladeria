@@ -2,6 +2,8 @@ package com.heladeria.heladeria.controller;
 
 import com.heladeria.heladeria.dto.DashboardDTO;
 import com.heladeria.heladeria.service.DashboardService;
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,7 +19,10 @@ public class DashboardController {
     }
 
     @GetMapping
-    public DashboardDTO getDashboard(@RequestParam(value = "branchId", required = false) Long branchId) {
-        return dashboardService.getDashboard(branchId);
+    public DashboardDTO getDashboard(
+            @RequestParam(value = "branchId", required = false) Long branchId,
+            @RequestParam(value = "date", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return dashboardService.getDashboard(branchId, date);
     }
 }

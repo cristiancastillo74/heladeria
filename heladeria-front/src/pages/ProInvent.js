@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { deleteProInvent, getProInvents, saveProInvent } from '../services/proInventService';
 import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon, SaveIcon } from '../assets/icons';
 import { getProducts } from '../services/productService';
 import { useAuth } from '../context/AuthContext';
+import { matchesNumber, matchesText } from '../utils/tableFilters';
 
 const ProInvent = () => {
 
@@ -17,6 +18,7 @@ const ProInvent = () => {
     const {currentUser, activeBranch, activeBranchId}    = useAuth();
     const canManageInventory = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
     const [confirmDeleteId, setConfirmDeleteId]         = useState(null);
+    const [filters, setFilters]                         = useState({ product: '', stock: '' });
 
     useEffect(() => {
         const fetchProInvents = async () =>{
@@ -99,6 +101,16 @@ const ProInvent = () => {
         }
     }
 
+    const visibleProInvents = useMemo(
+      () => proInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId)),
+      [proInvents, activeBranchId]
+    );
+
+    const filteredProInvents = useMemo(() => visibleProInvents.filter((item) =>
+      matchesText(item.product?.name, filters.product)
+      && matchesNumber(item.stock, filters.stock, 0.0001)
+    ), [visibleProInvents, filters]);
+
     if(loading) return <p className='text-center mt-10'>Cargando Productos..</p>
     if(error)   return <p className='text-center mt-10 text-red-500'>{error}</p>
 
@@ -121,7 +133,18 @@ return (
       <PaginatedTable
         columns={['ID', 'PRODUCTO', 'EXISTENCIA', 'SUCURSAL', 'ACCIONES']}
         auditType="ProductInventoryController:helados-productInventory"
-        data={proInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId))}
+        data={filteredProInvents}
+        filterTitle="Filtrar inventario de productos"
+        filterFields={[
+          { key: 'product', label: 'Producto', type: 'text', placeholder: 'Buscar producto...' },
+          { key: 'stock', label: 'Existencia', type: 'number', step: '1', placeholder: 'Ej. 12' }
+        ]}
+        filterValues={filters}
+        onFilterApply={(nextFilters) => setFilters({
+          product: nextFilters.product || '',
+          stock: nextFilters.stock || ''
+        })}
+        onFilterClear={() => setFilters({ product: '', stock: '' })}
         renderRow={(proInvent) => (
           <tr key={proInvent.id} className="hover:bg-base-300">
             <td className="text-center">{proInvent.id}</td>

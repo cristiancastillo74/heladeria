@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { deleteCylinder, getCylinder, saveCylinder } from '../services/cylinderService';
 import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon, SaveIcon } from '../assets/icons';
+import { matchesText } from '../utils/tableFilters';
 
 const Cylinders = () => {
     const [cylinders, setCylinders]             = useState([]);
+    const [filters, setFilters]                 = useState({ flavor: '' });
     const [loading, setLoading]                 = useState(true);
     const [error, setError]                     = useState(null);
     const [isEditing, setIsEditing]             = useState(false);
@@ -69,6 +71,11 @@ const Cylinders = () => {
           }
         };
 
+    const filteredCylinders = useMemo(
+        () => cylinders.filter((cylinder) => matchesText(cylinder.flavor, filters.flavor)),
+        [cylinders, filters]
+    );
+
     if(loading) return <p className='text-center mt-10'>Cagando Cylinders</p>
     if(error) return <p className='text-center mt-10 text-red-500'>{error}</p>
 
@@ -94,7 +101,14 @@ return (
           'PRECIO COMPRA',
           'ACCIONES'
         ]}
-        data={cylinders}
+        data={filteredCylinders}
+        filterTitle="Filtrar cilindros"
+        filterFields={[
+          { key: 'flavor', label: 'Sabor', type: 'text', placeholder: 'Buscar sabor...' }
+        ]}
+        filterValues={filters}
+        onFilterApply={(nextFilters) => setFilters({ flavor: nextFilters.flavor || '' })}
+        onFilterClear={() => setFilters({ flavor: '' })}
         renderRow={(cylinder) => (
           <tr key={cylinder.id} className="hover:bg-base-300">
             <td className="text-center">{cylinder.id}</td>

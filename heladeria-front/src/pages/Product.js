@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { deleteProduct, getProducts, saveProduct } from '../services/productService';
 import PaginatedTable from '../component/PaginatedTable';
 import { getCategories } from "../services/categoryService";
 import { getProductStatuses } from '../services/adminConfigService';
 import { EditIcon, DeleteIcon, SaveIcon, AddIcon} from '../assets/icons';
+import { matchesOption, matchesText } from '../utils/tableFilters';
 
 const Products = () => {
     const [products, setProducts]               = useState([]);
     const [loading, setLoading]                 = useState(true);
     const [error, setError]                     = useState(null);
     const [categories, setCategories]           = useState([]);
+    const [filters, setFilters]                 = useState({ name: '', code: '', category: '' });
     const [productStatuses, setProductStatuses] = useState([]);
     const [currentProduct, setCurrentProduct]   = useState({ name: "", category: "", price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
     const [isEditing, setIsEditing]             = useState(false); // false = crear, true = editar
@@ -95,6 +97,22 @@ const Products = () => {
       }
     };
 
+    const categoryOptions = useMemo(() => {
+      const options = new Set(categories.filter(Boolean));
+      products.forEach((product) => {
+        if (product.category) options.add(product.category);
+      });
+      return Array.from(options).sort((a, b) =>
+        String(a).localeCompare(String(b), 'es', { sensitivity: 'base' })
+      );
+    }, [categories, products]);
+
+    const filteredProducts = useMemo(() => products.filter((product) =>
+      matchesText(product.name, filters.name)
+      && matchesText(product.code, filters.code)
+      && matchesOption(product.category, filters.category)
+    ), [products, filters]);
+
     if(loading) return <p className='text-center mt-10'>Cargando Productos..</p>
     if(error)   return <p className='text-center mt-10 text-red-500'>{error}</p>
 
@@ -125,7 +143,20 @@ return (
           'BOLAS POR UNI',
           'ACCIONES'
         ]}
-        data={products}
+        data={filteredProducts}
+        filterTitle="Filtrar productos"
+        filterFields={[
+          { key: 'name', label: 'Producto', type: 'text', placeholder: 'Buscar producto...' },
+          { key: 'code', label: 'Código', type: 'text', placeholder: 'Buscar código...' },
+          { key: 'category', label: 'Categoría', type: 'select', options: categoryOptions, allLabel: 'Todas las categorías' }
+        ]}
+        filterValues={filters}
+        onFilterApply={(nextFilters) => setFilters({
+          name: nextFilters.name || '',
+          code: nextFilters.code || '',
+          category: nextFilters.category || ''
+        })}
+        onFilterClear={() => setFilters({ name: '', code: '', category: '' })}
         renderRow={(product) => (
           <tr key={product.id} className="hover:bg-base-300">
             <td className="text-center">{product.id}</td>

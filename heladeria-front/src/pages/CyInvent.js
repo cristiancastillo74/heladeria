@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { deleteCyInvent, getCyInvent, saveInvent } from '../services/cyInventService';
 import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon, SaveIcon } from '../assets/icons';
@@ -6,6 +6,7 @@ import { getStatus } from '../services/statusService';
 import { getCylinder } from '../services/cylinderService';
 import { useAuth } from '../context/AuthContext';
 import { getCylinderTypes } from '../services/adminConfigService';
+import { matchesNumber, matchesOption, matchesText } from '../utils/tableFilters';
 
 
   const CyInvent = () => {
@@ -21,6 +22,7 @@ import { getCylinderTypes } from '../services/adminConfigService';
     const { currentUser, activeBranch, activeBranchId } = useAuth();
     const canManageInventory = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+    const [filters, setFilters]                 = useState({ flavor: '', status: '', usage: '' });
     
 
     useEffect(() =>{
@@ -127,6 +129,25 @@ import { getCylinderTypes } from '../services/adminConfigService';
     };
 
 
+    const visibleCyInvents = useMemo(
+      () => cyInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId)),
+      [cyInvents, activeBranchId]
+    );
+
+    const statusFilterOptions = useMemo(() => {
+      const options = new Set(statusOptions.filter(Boolean));
+      visibleCyInvents.forEach((item) => {
+        if (item.status) options.add(item.status);
+      });
+      return Array.from(options);
+    }, [statusOptions, visibleCyInvents]);
+
+    const filteredCyInvents = useMemo(() => visibleCyInvents.filter((item) =>
+      matchesText(item.cylinder?.flavor, filters.flavor)
+      && matchesOption(item.status, filters.status)
+      && matchesNumber(Number(item.fraction) * 100, filters.usage, 0.05)
+    ), [visibleCyInvents, filters]);
+
     if(loading) return <p className='text-center mt-10'>Cargando Inventario de Cilindros</p>
     if(error) return <p className='text-center mt-10 text-red-500'>{error}</p>
 
@@ -160,7 +181,20 @@ return (
           'FECHA DE COMPRA',
           'ACCIONES'
         ]}
-        data={cyInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId))}
+        data={filteredCyInvents}
+        filterTitle="Filtrar inventario de helados"
+        filterFields={[
+          { key: 'flavor', label: 'Sabor', type: 'text', placeholder: 'Buscar sabor...' },
+          { key: 'status', label: 'Estado', type: 'select', options: statusFilterOptions, allLabel: 'Todos los estados' },
+          { key: 'usage', label: 'Uso (%)', type: 'number', step: '0.1', placeholder: 'Ej. 28.9' }
+        ]}
+        filterValues={filters}
+        onFilterApply={(nextFilters) => setFilters({
+          flavor: nextFilters.flavor || '',
+          status: nextFilters.status || '',
+          usage: nextFilters.usage || ''
+        })}
+        onFilterClear={() => setFilters({ flavor: '', status: '', usage: '' })}
         renderRow={(cyInvent) => (
           <tr key={cyInvent.id} className="hover:bg-base-300">
             <td className="text-center">{cyInvent.id}</td>

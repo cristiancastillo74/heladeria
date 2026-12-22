@@ -3,7 +3,7 @@ import { saveSales } from "../services/saleService";
 import { getProducts } from "../services/productService";
 import FlavorModal from "./FlavorModals";
 import { getSaleProInvents } from "../services/proInventService";
-import { DeleteIcon } from '../assets/icons';
+import { getProductExtras } from "../services/productExtraService";
 import { useAuth } from "../context/AuthContext";
 import { showAlert, showPrompt } from "../component/DialogHost";
 
@@ -79,27 +79,6 @@ const removeWorkspaceTab = (workspace, tabId, branchId) => {
 };
 
 
-const HELADO_ADICIONALES = {
-  VT: [
-    { code: "DVT", quantity: 1 }
-  ],
-  PI: [
-    { code: "BRQ", quantity: 1 },
-    { code: "MIEL", quantity: 1 }
-  ],
-  H14: [
-    { code: "BRQ", quantity: 2 },
-    { code: "MIEL", quantity: 1 }
-  ],
-  H12: [
-    { code: "BRQ", quantity: 3 },
-    { code: "MIEL", quantity: 1 }
-  ],
-  BA: [
-    { code: "RBA", quantity: 1 }
-  ]
-};
-
 const Sales = () => {
   const { currentUser, currentBranch, activeBranch, activeBranchId, availableBranches } = useAuth();
   const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
@@ -112,6 +91,7 @@ const Sales = () => {
     : activeBranchId || activeSale?.branchId || '';
   const [tabToDelete, setTabToDelete] = useState(null);
   const [products, setProducts]               = useState([]);
+  const [productExtras, setProductExtras]     = useState([]);
   const [InvProducts, setInvProducts]         = useState([]);
   const [error, setError]                     = useState(null);
   const [loading, setLoading]                 = useState(true);
@@ -190,8 +170,12 @@ const Sales = () => {
   useEffect(() => {
     const fetchProducts = async () => {
       try{
-        const data = await getProducts();
+        const [data, extras] = await Promise.all([
+          getProducts(),
+          getProductExtras()
+        ]);
         setProducts(data);
+        setProductExtras(extras);
       }catch(err){
         setError('error al obtener Productos');
         console.error(err);
@@ -288,19 +272,18 @@ const Sales = () => {
   const getMandatoryAdditions = (item) => {
     if (!item.isIceCream) return [];
 
-    const additions = HELADO_ADICIONALES[item.code?.trim().toUpperCase()] || [];
+    const itemCode = item.code?.trim().toUpperCase();
+    const additions = productExtras.filter(
+      (addition) => addition.iceCreamCode?.trim().toUpperCase() === itemCode
+    );
 
-    return additions.map((addition) => {
-      const product = products.find(
-        (p) => p.code?.trim().toUpperCase() === addition.code
-      );
-
-      return {
-        code: addition.code,
-        name: product?.name || addition.code,
-        quantity: addition.quantity * item.cantidad
-      };
-    });
+    return additions.map((addition) => ({
+      code: addition.extraCode,
+      name: addition.extraName || products.find(
+        (p) => p.code?.trim().toUpperCase() === addition.extraCode?.trim().toUpperCase()
+      )?.name || addition.extraCode,
+      quantity: addition.quantity * item.cantidad
+    }));
   };
 
   const handleSaveSale = async () => {

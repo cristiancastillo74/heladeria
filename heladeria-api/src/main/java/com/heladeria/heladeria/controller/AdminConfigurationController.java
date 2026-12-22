@@ -5,9 +5,12 @@ import com.heladeria.heladeria.dto.CatalogOptionDTO;
 import com.heladeria.heladeria.dto.CatalogValueRequestDTO;
 import com.heladeria.heladeria.dto.CylinderTypeRequestDTO;
 import com.heladeria.heladeria.dto.InventoryThresholdDTO;
+import com.heladeria.heladeria.dto.ProductExtraDTO;
+import com.heladeria.heladeria.dto.ProductExtraRequestDTO;
 import com.heladeria.heladeria.dto.ThresholdUpdateDTO;
 import com.heladeria.heladeria.model.Cylinder;
 import com.heladeria.heladeria.model.Product;
+import com.heladeria.heladeria.model.ProductExtra;
 import com.heladeria.heladeria.repository.CylinderRepository;
 import com.heladeria.heladeria.model.Branch;
 import com.heladeria.heladeria.model.CylinderType;
@@ -16,6 +19,7 @@ import com.heladeria.heladeria.model.ProductStatus;
 import com.heladeria.heladeria.repository.BranchRepository;
 import com.heladeria.heladeria.repository.CylinderTypeRepository;
 import com.heladeria.heladeria.repository.ProductCategoryRepository;
+import com.heladeria.heladeria.repository.ProductExtraRepository;
 import com.heladeria.heladeria.repository.ProductRepository;
 import com.heladeria.heladeria.repository.ProductStatusRepository;
 import jakarta.validation.Valid;
@@ -43,6 +47,7 @@ public class AdminConfigurationController {
     private final CylinderTypeRepository cylinderTypeRepository;
     private final ProductRepository productRepository;
     private final CylinderRepository cylinderRepository;
+    private final ProductExtraRepository productExtraRepository;
 
     public AdminConfigurationController(
             BranchRepository branchRepository,
@@ -50,13 +55,15 @@ public class AdminConfigurationController {
             ProductStatusRepository statusRepository,
             CylinderTypeRepository cylinderTypeRepository,
             ProductRepository productRepository,
-            CylinderRepository cylinderRepository) {
+            CylinderRepository cylinderRepository,
+            ProductExtraRepository productExtraRepository) {
         this.branchRepository = branchRepository;
         this.categoryRepository = categoryRepository;
         this.statusRepository = statusRepository;
         this.cylinderTypeRepository = cylinderTypeRepository;
         this.productRepository = productRepository;
         this.cylinderRepository = cylinderRepository;
+        this.productExtraRepository = productExtraRepository;
     }
 
     @GetMapping("/branches")
@@ -243,6 +250,75 @@ public class AdminConfigurationController {
         cylinder.setLowFractionThreshold(threshold / 100.0);
         cylinderRepository.save(cylinder);
         return new InventoryThresholdDTO(cylinder.getId(), cylinder.getFlavor(), request.threshold(), "%");
+    }
+
+    @GetMapping("/product-extras")
+    public List<ProductExtraDTO> productExtras() {
+        return productExtraRepository.findAllByOrderByIceCreamProduct_NameAscExtraProduct_NameAscIdAsc()
+                .stream()
+                .map(ProductExtraDTO::from)
+                .toList();
+    }
+
+    @PostMapping("/product-extras")
+    public ProductExtraDTO createProductExtra(@Valid @RequestBody ProductExtraRequestDTO request) {
+        Product iceCream = productRepository.findById(request.iceCreamProductId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Helado no encontrado"));
+        Product extraProduct = productRepository.findById(request.extraProductId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Producto extra no encontrado"));
+        validateProductExtra(iceCream, extraProduct, request.quantity(), null);
+        ProductExtra value = new ProductExtra();
+        value.setIceCreamProduct(iceCream);
+        value.setExtraProduct(extraProduct);
+        value.setQuantity(request.quantity());
+        return ProductExtraDTO.from(productExtraRepository.save(value));
+    }
+
+    @PutMapping("/product-extras/{id}")
+    public ProductExtraDTO updateProductExtra(
+            @PathVariable Long id, @Valid @RequestBody ProductExtraRequestDTO request) {
+        ProductExtra value = productExtraRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Configuración de producto extra no encontrada"));
+        Product iceCream = productRepository.findById(request.iceCreamProductId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Helado no encontrado"));
+        Product extraProduct = productRepository.findById(request.extraProductId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Producto extra no encontrado"));
+        validateProductExtra(iceCream, extraProduct, request.quantity(), id);
+        value.setIceCreamProduct(iceCream);
+        value.setExtraProduct(extraProduct);
+        value.setQuantity(request.quantity());
+        return ProductExtraDTO.from(productExtraRepository.save(value));
+    }
+
+    @DeleteMapping("/product-extras/{id}")
+    public void deleteProductExtra(@PathVariable Long id) {
+        ProductExtra value = productExtraRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Configuración de producto extra no encontrada"));
+        productExtraRepository.delete(value);
+    }
+
+    private void validateProductExtra(Product iceCream, Product extraProduct, Integer quantity, Long ignoredId) {
+        if (!Boolean.TRUE.equals(iceCream.getIsIceCream())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El producto base debe ser un helado");
+        }
+        if (Boolean.TRUE.equals(extraProduct.getIsIceCream())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El producto extra no puede ser un helado");
+        }
+        if (iceCream.getId().equals(extraProduct.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El producto extra no puede ser el mismo helado");
+        }
+        if (quantity == null || quantity < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La cantidad debe ser un número entero mayor a 0");
+        }
+        boolean duplicate = ignoredId == null
+                ? productExtraRepository.existsByIceCreamProduct_IdAndExtraProduct_Id(
+                        iceCream.getId(), extraProduct.getId())
+                : productExtraRepository.existsByIceCreamProduct_IdAndExtraProduct_IdAndIdNot(
+                        iceCream.getId(), extraProduct.getId(), ignoredId);
+        if (duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El helado ya tiene configurado ese producto extra");
+        }
     }
 
     private void ensureBranchNameAvailable(String name, Long ignoredId) {

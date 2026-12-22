@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
+import { matchesOption, matchesText } from '../utils/tableFilters';
 import {
 	createUser,
 	deleteUser,
@@ -35,6 +36,13 @@ export default function Users() {
 	const [error, setError] = useState('');
 	const [success, setSuccess] = useState('');
 	const [pendingDelete, setPendingDelete] = useState(null);
+	const [filters, setFilters] = useState({ username: '', name: '', role: '' });
+
+	const filteredUsers = useMemo(() => users.filter((user) =>
+		matchesText(user.username, filters.username)
+		&& matchesText(`${user.firstName || ''} ${user.lastName || ''}`, filters.name)
+		&& matchesOption(user.role, filters.role)
+	), [users, filters]);
 
 	const loadData = async () => {
 		setError('');
@@ -163,7 +171,26 @@ export default function Users() {
 			<PaginatedTable
 				auditType="UserManagementController:api-users"
 				columns={['Usuario', 'Nombre', 'Rol', 'Inventarios', 'Sucursal', 'Teléfono', 'Acciones']}
-				data={users}
+				data={filteredUsers}
+				filterTitle="Filtrar usuarios"
+				filterFields={[
+					{ key: 'username', label: 'Usuario', type: 'text', placeholder: 'Buscar usuario...' },
+					{ key: 'name', label: 'Nombre', type: 'text', placeholder: 'Buscar nombre...' },
+					{
+						key: 'role',
+						label: 'Rol',
+						type: 'select',
+						options: Object.entries(roleLabels).map(([value, label]) => ({ value, label })),
+						allLabel: 'Todos los roles'
+					}
+				]}
+				filterValues={filters}
+				onFilterApply={(nextFilters) => setFilters({
+					username: nextFilters.username || '',
+					name: nextFilters.name || '',
+					role: nextFilters.role || ''
+				})}
+				onFilterClear={() => setFilters({ username: '', name: '', role: '' })}
 				filasPorPagina={10}
 				renderRow={(user) => (
 					<tr key={user.id}>

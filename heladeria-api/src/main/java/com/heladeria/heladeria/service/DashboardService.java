@@ -46,25 +46,25 @@ public class DashboardService {
         this.productRepository = productRepository;
     }
 
-    public DashboardDTO getDashboard(Long branchId) {
-        LocalDate today = LocalDate.now();
-        BigDecimal salesToday = saleItemRepository.totalSalesBetween(
-                today.atStartOfDay(), today.plusDays(1).atStartOfDay(), branchId);
-        BigDecimal expensesToday = expenseRepository.totalExpensesForDate(
-                today, today.atStartOfDay(), today.plusDays(1).atStartOfDay(), branchId);
+    public DashboardDTO getDashboard(Long branchId, LocalDate date) {
+        LocalDate selectedDate = date != null ? date : LocalDate.now();
+        BigDecimal salesForDate = saleItemRepository.totalSalesBetween(
+                selectedDate.atStartOfDay(), selectedDate.plusDays(1).atStartOfDay(), branchId);
+        BigDecimal expensesForDate = expenseRepository.totalExpensesForDate(
+                selectedDate, selectedDate.atStartOfDay(), selectedDate.plusDays(1).atStartOfDay(), branchId);
 
         List<DailySalesDTO> weeklySales = new ArrayList<>();
-        LocalDate firstDay = today.minusDays(6);
+        LocalDate firstDay = selectedDate.minusDays(6);
         for (int day = 0; day < 7; day++) {
-            LocalDate date = firstDay.plusDays(day);
+            LocalDate dayDate = firstDay.plusDays(day);
             BigDecimal total = saleItemRepository.totalSalesBetween(
-                    date.atStartOfDay(), date.plusDays(1).atStartOfDay(), branchId);
-            weeklySales.add(new DailySalesDTO(date, total));
+                    dayDate.atStartOfDay(), dayDate.plusDays(1).atStartOfDay(), branchId);
+            weeklySales.add(new DailySalesDTO(dayDate, total));
         }
 
         LocalDateTimeRange month = new LocalDateTimeRange(
-                today.minusDays(29).atStartOfDay(),
-                today.plusDays(1).atStartOfDay()
+                selectedDate.minusDays(29).atStartOfDay(),
+                selectedDate.plusDays(1).atStartOfDay()
         );
 
         List<ProductSalesDTO> soldProducts = new ArrayList<>(
@@ -122,10 +122,26 @@ public class DashboardService {
         List<CylinderInventory> cylinders = branchId == null
                 ? cylinderInventoryRepository.findAll()
                 : cylinderInventoryRepository.findByBranch_Id(branchId);
+        java.util.Set<String> flavorsWithAvailableCylinder = new java.util.HashSet<>();
+        for (CylinderInventory inventory : cylinders) {
+            if (inventory.getCylinder() == null || inventory.getFraction() == null) continue;
+            if (inventory.getFraction() > 0) {
+                flavorsWithAvailableCylinder.add(cylinderFlavorKey(inventory));
+            }
+        }
+        java.util.Set<String> reportedEmptyCylinders = new java.util.HashSet<>();
         for (CylinderInventory inventory : cylinders) {
             if (inventory.getCylinder() == null || inventory.getFraction() == null) continue;
             double threshold = inventory.getCylinder().getLowFractionThreshold() == null
                     ? 0.2 : inventory.getCylinder().getLowFractionThreshold();
+            String flavorKey = cylinderFlavorKey(inventory);
+            boolean isEmpty = inventory.getFraction() <= 0;
+            if (isEmpty && flavorsWithAvailableCylinder.contains(flavorKey)) {
+                continue;
+            }
+            if (isEmpty && !reportedEmptyCylinders.add(flavorKey)) {
+                continue;
+            }
             if (threshold > 0 && inventory.getFraction() <= threshold) {
                 alerts.add(new InventoryAlertDTO(
                         inventory.getCylinder().getFlavor(),
@@ -134,8 +150,15 @@ public class DashboardService {
             }
         }
 
-        return new DashboardDTO(salesToday, expensesToday, weeklySales,
+        return new DashboardDTO(salesForDate, expensesForDate, weeklySales,
                 bestSelling, leastSelling, bestSellingFlavors, alerts.stream().limit(20).toList());
+    }
+
+    private String cylinderFlavorKey(CylinderInventory inventory) {
+        Long branchId = inventory.getBranch() == null ? null : inventory.getBranch().getId();
+        String flavor = inventory.getCylinder().getFlavor();
+        return (branchId == null ? "sin-sucursal" : branchId)
+                + ":" + (flavor == null ? "" : flavor.trim().toUpperCase());
     }
 
     private record LocalDateTimeRange(java.time.LocalDateTime start, java.time.LocalDateTime end) {}

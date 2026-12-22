@@ -4,6 +4,7 @@ import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import AuditLogButton from '../component/AuditLogButton';
 import { useAuth } from '../context/AuthContext';
+import { matchesNumber, matchesOption, matchesText } from '../utils/tableFilters';
 
 const getTodayForInput = () => {
   const today = new Date();
@@ -25,6 +26,7 @@ const Expenses = () => {
     const canManageExpenses = ['ADMIN_GLOBAL'].includes(currentUser?.role);
     const canViewAudit = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
     const [typeExpenseOptions, setTypeExpenseOptions]   = useState([]);
+    const [filters, setFilters]                         = useState({ descripcion: '', amount: '', typeExpense: '' });
 
     useEffect(() => {
         const fetchExpenses = async () =>{
@@ -60,6 +62,22 @@ const Expenses = () => {
         if (!activeBranchId) return currentUser?.role === 'ADMIN_GLOBAL' ? [] : expense;
         return expense.filter((item) => String(item.branch?.id) === String(activeBranchId));
       }, [expense, activeBranchId, currentUser?.role]);
+
+      const expenseTypeOptions = useMemo(() => {
+        const options = new Set(typeExpenseOptions.filter(Boolean));
+        visibleExpenses.forEach((item) => {
+          if (item.typeExpense) options.add(item.typeExpense);
+        });
+        return Array.from(options).sort((a, b) =>
+          String(a).localeCompare(String(b), 'es', { sensitivity: 'base' })
+        );
+      }, [typeExpenseOptions, visibleExpenses]);
+
+      const filteredExpenses = useMemo(() => visibleExpenses.filter((item) =>
+        matchesText(item.descripcion, filters.descripcion)
+        && matchesNumber(item.amount, filters.amount, 0.005)
+        && matchesOption(item.typeExpense, filters.typeExpense)
+      ), [visibleExpenses, filters]);
 
     const openCreateModal = () => {
         setCurrentExpense({
@@ -181,7 +199,20 @@ return (
               'FECHA DEL GASTO',
               'SUCURSAL'
             ]}
-        data={visibleExpenses}
+        data={filteredExpenses}
+        filterTitle="Filtrar gastos"
+        filterFields={[
+          { key: 'descripcion', label: 'Gasto', type: 'text', placeholder: 'Buscar descripción...' },
+          { key: 'amount', label: 'Monto', type: 'number', step: '0.01', placeholder: 'Ej. 15.25' },
+          { key: 'typeExpense', label: 'Tipo', type: 'select', options: expenseTypeOptions, allLabel: 'Todos los tipos' }
+        ]}
+        filterValues={filters}
+        onFilterApply={(nextFilters) => setFilters({
+          descripcion: nextFilters.descripcion || '',
+          amount: nextFilters.amount || '',
+          typeExpense: nextFilters.typeExpense || ''
+        })}
+        onFilterClear={() => setFilters({ descripcion: '', amount: '', typeExpense: '' })}
         renderRow={(ex) => (
           <tr key={ex.id} className="hover:bg-base-300">
             <td className="text-center">{ex.id}</td>

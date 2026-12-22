@@ -1,6 +1,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import AuditLogButton from './AuditLogButton';
+import TableFilter from './TableFilter';
 import { useAuth } from '../context/AuthContext';
 
 const PaginatedTable = ({
@@ -8,6 +9,11 @@ const PaginatedTable = ({
   data = [],
   renderRow,
   extraAction,
+  filterFields,
+  filterValues = {},
+  onFilterApply,
+  onFilterClear,
+  filterTitle,
   filasPorPagina = 4,
   defaultSort = { key: 'created_at', direction: 'desc' },
   sortConfig = [],
@@ -130,9 +136,18 @@ const PaginatedTable = ({
   return (
     <div className={containerClassName}>
 
-      {extraAction && (
-        <div className="mb-4 text-right">
+      {(extraAction || (filterFields && filterFields.length > 0)) && (
+        <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
           {extraAction}
+          {filterFields && filterFields.length > 0 && (
+            <TableFilter
+              fields={filterFields}
+              values={filterValues}
+              onApply={onFilterApply}
+              onClear={onFilterClear}
+              title={filterTitle}
+            />
+          )}
         </div>
       )}
 

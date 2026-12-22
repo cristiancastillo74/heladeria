@@ -12,6 +12,7 @@ export const branchAdminService = createResource('branches');
 export const categoryAdminService = createResource('categories');
 export const productStatusAdminService = createResource('product-statuses');
 export const cylinderTypeAdminService = createResource('cylinder-types');
+export const productExtraAdminService = createResource('product-extras');
 
 export const getProductStatuses = async () =>
   (await axios.get(`${CATALOG_URL}/product-statuses`)).data;

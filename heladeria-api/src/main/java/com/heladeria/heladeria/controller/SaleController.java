@@ -17,11 +17,14 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,11 +46,17 @@ public class SaleController {
             @RequestParam(value = "branchId", required = false) Long branchId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
+            @RequestParam(value = "date", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(value = "username", required = false) String username,
             Authentication authentication){
         User actor = getActor(authentication);
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 50);
         Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        LocalDateTime startDate = date == null ? null : date.atStartOfDay();
+        LocalDateTime endDate = date == null ? null : date.plusDays(1).atStartOfDay();
+        String normalizedUsername = username == null || username.isBlank() ? null : username.trim();
         Page<Sale> sales;
         if (actor.getRole() == Role.ADMIN_GLOBAL) {
             if (branchId == null) {
@@ -56,9 +65,11 @@ public class SaleController {
             if (!branchRepository.existsById(branchId)) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sucursal no encontrada");
             }
-            sales = saleService.listarVentasPorSucursal(branchId, pageable);
+            sales = saleService.listarVentasPorSucursal(
+                    branchId, startDate, endDate, normalizedUsername, pageable);
         } else {
-            sales = saleService.listarVentasPorUsuario(actor.getIdUser(), pageable);
+            sales = saleService.listarVentasPorUsuario(
+                    actor.getIdUser(), startDate, endDate, normalizedUsername, pageable);
         }
         return sales.map(this::toHistory);
     }

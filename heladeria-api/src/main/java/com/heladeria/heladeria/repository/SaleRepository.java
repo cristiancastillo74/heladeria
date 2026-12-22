@@ -18,6 +18,36 @@ public interface SaleRepository extends JpaRepository<Sale,Long> {
         Page<Sale> findByBranch_Id(Long branchId, Pageable pageable);
         Page<Sale> findByUser_IdUser(Long userId, Pageable pageable);
 
+        @Query("""
+                SELECT s FROM Sale s
+                WHERE s.branch.id = :branchId
+                  AND (:startDate IS NULL OR s.createdAt >= :startDate)
+                  AND (:endDate IS NULL OR s.createdAt < :endDate)
+                  AND (:username IS NULL OR LOWER(s.user.username) LIKE LOWER(CONCAT('%', :username, '%')))
+                """)
+        Page<Sale> buscarVentasPorSucursalFiltradas(
+                @Param("branchId") Long branchId,
+                @Param("startDate") LocalDateTime startDate,
+                @Param("endDate") LocalDateTime endDate,
+                @Param("username") String username,
+                Pageable pageable
+        );
+
+        @Query("""
+                SELECT s FROM Sale s
+                WHERE s.user.idUser = :userId
+                  AND (:startDate IS NULL OR s.createdAt >= :startDate)
+                  AND (:endDate IS NULL OR s.createdAt < :endDate)
+                  AND (:username IS NULL OR LOWER(s.user.username) LIKE LOWER(CONCAT('%', :username, '%')))
+                """)
+        Page<Sale> buscarVentasPorUsuarioFiltradas(
+                @Param("userId") Long userId,
+                @Param("startDate") LocalDateTime startDate,
+                @Param("endDate") LocalDateTime endDate,
+                @Param("username") String username,
+                Pageable pageable
+        );
+
     List<Sale> findByBranchIdAndCreatedAtBetween(
             Long branchId,
             LocalDateTime start,
