@@ -109,8 +109,9 @@ function NoAccess() {
 
 function App() {
    useEffect(() => {
-    // Establecer el tema al cargar la aplicación
-    document.documentElement.setAttribute('data-theme', 'light');
+    // Aplicar el tema guardado (o el tema claro por defecto) al cargar la aplicación.
+    const storedTheme = localStorage.getItem('heladeria:theme');
+    document.documentElement.setAttribute('data-theme', storedTheme === 'dark' ? 'dark' : 'light');
   }, []);
 
   return (
