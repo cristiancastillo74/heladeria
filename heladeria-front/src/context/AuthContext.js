@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { requestLogin } from '../services/authService';
 import { getUserBranches } from '../services/userService';
+import { AUTH_URL } from '../config/api';
 
 const TOKEN_KEY = 'authToken';
 const USER_KEY = 'authUser';
@@ -26,10 +27,24 @@ export const AuthProvider = ({ children }) => {
     return storedToken;
   });
   const [currentUser, setCurrentUser] = useState(readStoredUser);
+  const [isRefreshing, setIsRefreshing] = useState(() => Boolean(localStorage.getItem(TOKEN_KEY) && localStorage.getItem(USER_KEY)));
   const currentBranch = currentUser?.branch ?? null;
   const [availableBranches, setAvailableBranches] = useState([]);
   const [storedActiveBranchId, setStoredActiveBranchId] = useState(() => localStorage.getItem(BRANCH_KEY) || '');
-  const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
+  const isGlobalAdmin = Boolean(currentUser?.allBranches);
+  const permissionSet = useMemo(
+    () => new Set(Array.isArray(currentUser?.permissions) ? currentUser.permissions : []),
+    [currentUser]
+  );
+  const hasPermission = useCallback((permission) => Boolean(permission) && permissionSet.has(permission), [permissionSet]);
+  const hasAnyPermission = useCallback(
+    (...permissions) => permissions.some((permission) => permissionSet.has(permission)),
+    [permissionSet]
+  );
+  const hasAllPermissions = useCallback(
+    (...permissions) => permissions.every((permission) => permissionSet.has(permission)),
+    [permissionSet]
+  );
   const activeBranchId = isGlobalAdmin
     ? storedActiveBranchId
     : currentBranch?.id ? String(currentBranch.id) : '';
@@ -37,6 +52,42 @@ export const AuthProvider = ({ children }) => {
     || currentBranch
     || null;
   const isAuthenticated = Boolean(token && currentUser);
+
+  const refreshCurrentUser = useCallback(async () => {
+    const response = await axios.get(`${AUTH_URL}/me`);
+    const user = response.data;
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    setCurrentUser(user);
+    return user;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!token || !currentUser) {
+      setIsRefreshing(false);
+      return () => { active = false; };
+    }
+    setIsRefreshing(true);
+    refreshCurrentUser()
+      .catch((error) => {
+        if (!active) return;
+        if (error.response?.status === 401) {
+          localStorage.removeItem(TOKEN_KEY);
+          localStorage.removeItem(USER_KEY);
+          localStorage.removeItem(BRANCH_KEY);
+          delete axios.defaults.headers.common.Authorization;
+          setToken(null);
+          setCurrentUser(null);
+          setStoredActiveBranchId('');
+        }
+      })
+      .finally(() => {
+        if (active) setIsRefreshing(false);
+      });
+    return () => { active = false; };
+    // Solo se refresca al cambiar el token para evitar peticiones repetidas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, refreshCurrentUser]);
 
   useEffect(() => {
     let active = true;
@@ -48,7 +99,7 @@ export const AuthProvider = ({ children }) => {
     getUserBranches().then((branches) => {
       if (!active) return;
       setAvailableBranches(branches);
-      if (currentUser.role === 'ADMIN_GLOBAL') {
+      if (isGlobalAdmin) {
         const savedBranchId = localStorage.getItem(BRANCH_KEY) || '';
         const savedBranchExists = branches.some((branch) => String(branch.id) === String(savedBranchId));
         const nextBranchId = savedBranchExists ? savedBranchId : String(branches[0]?.id || '');
@@ -61,7 +112,7 @@ export const AuthProvider = ({ children }) => {
     });
 
     return () => { active = false; };
-  }, [currentUser]);
+  }, [currentUser, isGlobalAdmin]);
 
   const setActiveBranchId = (branchId) => {
     if (!isGlobalAdmin) return;
@@ -100,6 +151,12 @@ export const AuthProvider = ({ children }) => {
       availableBranches,
       setActiveBranchId,
       isAuthenticated,
+      isRefreshing,
+      isGlobalAdmin,
+      hasPermission,
+      hasAnyPermission,
+      hasAllPermissions,
+      refreshCurrentUser,
       login,
       logout
     }}>

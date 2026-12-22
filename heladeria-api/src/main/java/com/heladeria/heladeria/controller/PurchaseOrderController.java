@@ -20,16 +20,16 @@ import com.heladeria.heladeria.repository.CylinderRepository;
 import com.heladeria.heladeria.repository.ProductInventoryRepository;
 import com.heladeria.heladeria.repository.ProductRepository;
 import com.heladeria.heladeria.repository.PurchaseOrderRepository;
-import com.heladeria.heladeria.security.InventoryAccessService;
+import com.heladeria.heladeria.security.UserAccessService;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -51,7 +51,7 @@ public class PurchaseOrderController {
     private final CylinderRepository cylinderRepository;
     private final CylinderInventoryRepository cylinderInventoryRepository;
     private final BranchRepository branchRepository;
-    private final InventoryAccessService inventoryAccess;
+    private final UserAccessService accessService;
 
     public PurchaseOrderController(
             PurchaseOrderRepository orderRepository,
@@ -60,21 +60,95 @@ public class PurchaseOrderController {
             CylinderRepository cylinderRepository,
             CylinderInventoryRepository cylinderInventoryRepository,
             BranchRepository branchRepository,
-            InventoryAccessService inventoryAccess) {
+            UserAccessService accessService) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.productInventoryRepository = productInventoryRepository;
         this.cylinderRepository = cylinderRepository;
         this.cylinderInventoryRepository = cylinderInventoryRepository;
         this.branchRepository = branchRepository;
-        this.inventoryAccess = inventoryAccess;
+        this.accessService = accessService;
     }
 
     @GetMapping("/{type}/candidates")
     public List<PurchaseOrderCandidateDTO> candidates(
             @PathVariable PurchaseOrderType type,
-            @RequestParam Long branchId) {
-        Branch branch = findBranch(branchId);
+            @RequestParam Long branchId,
+            Authentication authentication) {
+        User actor = accessService.actor(authentication);
+        accessService.requireAnyPermission(actor,
+                viewPermission(type), createPermission(type), updatePermission(type));
+        Long scopedBranchId = accessService.resolveBranchScope(actor, branchId);
+        if (scopedBranchId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona una sucursal");
+        }
+        findBranch(scopedBranchId);
+        return buildCandidates(type, scopedBranchId);
+    }
+
+    @GetMapping("/{type}")
+    public List<PurchaseOrderResponseDTO> list(
+            @PathVariable PurchaseOrderType type,
+            Authentication authentication) {
+        User actor = accessService.actor(authentication);
+        accessService.requireAnyPermission(actor, viewPermission(type), "purchase-orders.overview.view");
+        boolean allBranches = accessService.hasAllBranches(actor);
+        Long actorBranchId = actor.getBranch() == null ? null : actor.getBranch().getId();
+        return orderRepository.findByTypeOrderByUpdatedAtDesc(type).stream()
+                .filter(order -> allBranches
+                        || (actorBranchId != null && order.getBranch() != null
+                        && actorBranchId.equals(order.getBranch().getId())))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @GetMapping("/{type}/{id}")
+    public PurchaseOrderResponseDTO get(
+            @PathVariable PurchaseOrderType type,
+            @PathVariable Long id,
+            Authentication authentication) {
+        User actor = accessService.actor(authentication);
+        accessService.requireAnyPermission(actor, viewPermission(type), "purchase-orders.overview.view");
+        PurchaseOrder order = findOrder(type, id);
+        ensureBranchAccessible(actor, order.getBranch());
+        return toResponse(order);
+    }
+
+    @PostMapping("/{type}")
+    public PurchaseOrderResponseDTO create(
+            @PathVariable PurchaseOrderType type,
+            @Valid @RequestBody PurchaseOrderRequestDTO request,
+            Authentication authentication) {
+        User actor = accessService.actor(authentication);
+        accessService.requirePermission(actor, createPermission(type));
+        Branch branch = resolveOrderBranch(actor, request.branchId());
+        PurchaseOrder order = new PurchaseOrder();
+        order.setType(type);
+        order.setBranch(branch);
+        order.setCreatedBy(actor);
+        order.setCreatedAt(LocalDateTime.now());
+        order.setUpdatedAt(order.getCreatedAt());
+        applyRequest(order, request);
+        return toResponse(orderRepository.save(order));
+    }
+
+    @PutMapping("/{type}/{id}")
+    public PurchaseOrderResponseDTO update(
+            @PathVariable PurchaseOrderType type,
+            @PathVariable Long id,
+            @Valid @RequestBody PurchaseOrderRequestDTO request,
+            Authentication authentication) {
+        User actor = accessService.actor(authentication);
+        accessService.requirePermission(actor, updatePermission(type));
+        PurchaseOrder order = findOrder(type, id);
+        ensureBranchAccessible(actor, order.getBranch());
+        order.setBranch(resolveOrderBranch(actor, request.branchId()));
+        order.setUpdatedAt(LocalDateTime.now());
+        applyRequest(order, request);
+        return toResponse(orderRepository.save(order));
+    }
+
+    private List<PurchaseOrderCandidateDTO> buildCandidates(PurchaseOrderType type, Long branchId) {
         if (type == PurchaseOrderType.PRODUCT) {
             Map<Long, Integer> stockByProduct = new HashMap<>();
             for (ProductInventory inventory : productInventoryRepository.findByBranch_Id(branchId)) {
@@ -109,50 +183,6 @@ public class PurchaseOrderController {
                 .toList();
     }
 
-    @GetMapping("/{type}")
-    public List<PurchaseOrderResponseDTO> list(@PathVariable PurchaseOrderType type) {
-        return orderRepository.findByTypeOrderByUpdatedAtDesc(type).stream().map(this::toResponse).toList();
-    }
-
-    @GetMapping("/{type}/{id}")
-    public PurchaseOrderResponseDTO get(@PathVariable PurchaseOrderType type, @PathVariable Long id) {
-        return toResponse(findOrder(type, id));
-    }
-
-    @PostMapping("/{type}")
-    public PurchaseOrderResponseDTO create(
-            @PathVariable PurchaseOrderType type,
-            @Valid @RequestBody PurchaseOrderRequestDTO request,
-            org.springframework.security.core.Authentication authentication) {
-
-        System.out.println("Cantidad recibida por Spring Boot:");
-        request.items().forEach(item ->
-            System.out.println(item.quantity())
-        );
-        User actor = inventoryAccess.actor(authentication);
-        Branch branch = findBranch(request.branchId());
-        PurchaseOrder order = new PurchaseOrder();
-        order.setType(type);
-        order.setBranch(branch);
-        order.setCreatedBy(actor);
-        order.setCreatedAt(LocalDateTime.now());
-        order.setUpdatedAt(order.getCreatedAt());
-        applyRequest(order, request);
-        return toResponse(orderRepository.save(order));
-    }
-
-    @PutMapping("/{type}/{id}")
-    public PurchaseOrderResponseDTO update(
-            @PathVariable PurchaseOrderType type,
-            @PathVariable Long id,
-            @Valid @RequestBody PurchaseOrderRequestDTO request) {
-        PurchaseOrder order = findOrder(type, id);
-        order.setBranch(findBranch(request.branchId()));
-        order.setUpdatedAt(LocalDateTime.now());
-        applyRequest(order, request);
-        return toResponse(orderRepository.save(order));
-    }
-
     private void applyRequest(PurchaseOrder order, PurchaseOrderRequestDTO request) {
         if (request.items() == null || request.items().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Agrega al menos un artículo al pedido");
@@ -164,7 +194,8 @@ public class PurchaseOrderController {
         order.getItems().clear();
 
         Map<Long, PurchaseOrderCandidateDTO> candidates = new HashMap<>();
-        candidates(order.getType(), order.getBranch().getId()).forEach(candidate -> candidates.put(candidate.id(), candidate));
+        buildCandidates(order.getType(), order.getBranch().getId())
+                .forEach(candidate -> candidates.put(candidate.id(), candidate));
         for (PurchaseOrderItemRequestDTO lineRequest : request.items()) {
             PurchaseOrderCandidateDTO candidate = candidates.get(lineRequest.itemId());
             if (candidate == null) {
@@ -190,6 +221,46 @@ public class PurchaseOrderController {
             }
             order.getItems().add(item);
         }
+    }
+
+    private Branch resolveOrderBranch(User actor, Long requestedBranchId) {
+        if (!accessService.hasAllBranches(actor)) {
+            if (actor.getBranch() == null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Tu usuario no tiene sucursal asignada");
+            }
+            if (requestedBranchId != null && !actor.getBranch().getId().equals(requestedBranchId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No puedes crear pedidos para otra sucursal");
+            }
+            return actor.getBranch();
+        }
+        if (requestedBranchId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona la sucursal del pedido");
+        }
+        return findBranch(requestedBranchId);
+    }
+
+    private void ensureBranchAccessible(User actor, Branch branch) {
+        if (accessService.hasAllBranches(actor)) return;
+        if (branch == null || actor.getBranch() == null
+                || !actor.getBranch().getId().equals(branch.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No puedes acceder a pedidos de otra sucursal");
+        }
+    }
+
+    private String typeKey(PurchaseOrderType type) {
+        return type == PurchaseOrderType.PRODUCT ? "products" : "ice-creams";
+    }
+
+    private String viewPermission(PurchaseOrderType type) {
+        return "purchase-orders." + typeKey(type) + ".view";
+    }
+
+    private String createPermission(PurchaseOrderType type) {
+        return "purchase-orders." + typeKey(type) + ".create";
+    }
+
+    private String updatePermission(PurchaseOrderType type) {
+        return "purchase-orders." + typeKey(type) + ".update";
     }
 
     private Branch findBranch(Long branchId) {

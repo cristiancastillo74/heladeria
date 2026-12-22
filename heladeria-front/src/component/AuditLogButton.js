@@ -9,13 +9,13 @@ const formatDateTime = (value) => new Date(value).toLocaleString('es-SV', {
 });
 
 export default function AuditLogButton({ targetType, targetId, targetLabel }) {
-  const { currentUser } = useAuth();
+  const { hasPermission } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  if (!['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role)) return null;
+  if (!hasPermission('audit.view')) return null;
 
   const openAudit = async () => {
     setIsOpen(true);

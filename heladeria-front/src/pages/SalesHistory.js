@@ -14,9 +14,11 @@ const API_PAGE_SIZE = 50;
 const DISPLAY_PAGE_SIZE = 10;
 
 export default function SalesHistory() {
-  const { currentUser, activeBranchId, activeBranch } = useAuth();
-  const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
-  const canViewAudit = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
+  const { activeBranchId, activeBranch, isGlobalAdmin, hasPermission } = useAuth();
+  const canViewAudit = hasPermission('audit.view');
+  const canUpdateSales = hasPermission('sales.update');
+  const canDeleteSales = hasPermission('sales.delete');
+  const canSeeActions = canViewAudit || canUpdateSales || canDeleteSales;
 
   const branchId = activeBranchId || '';
   const [sales, setSales] = useState([]);
@@ -320,7 +322,7 @@ export default function SalesHistory() {
             columns={[
               'VENTA', 'FECHA', ...(isGlobalAdmin ? ['USUARIO'] : []),
               'ARTÍCULOS', 'TOTAL', 'PAGÓ', 'VUELTO', 'DETALLE',
-              ...((canViewAudit || isGlobalAdmin) ? ['ACCIONES'] : [])
+              ...(canSeeActions ? ['ACCIONES'] : [])
             ]}
             defaultSort={{ key: 'createdAt', direction: 'desc' }}
             sortConfig={[
@@ -342,12 +344,12 @@ export default function SalesHistory() {
                 <td>{currency(sale.paymentAmount)}</td>
                 <td className="font-medium text-success">{currency(sale.changeAmount)}</td>
                 <td><button className="btn btn-sm btn-outline" onClick={() => setSelectedSale(sale)}>Ver venta</button></td>
-                {(canViewAudit || isGlobalAdmin) && (
+                {canSeeActions && (
                   <td className="whitespace-nowrap">
-                    {isGlobalAdmin && <>
-                      <button className="btn btn-outline btn-warning btn-sm" title="Editar pago y vuelto" aria-label="Editar pago y vuelto" onClick={() => openEdit(sale)}><EditIcon className="h-5 w-5" /></button>
-                      <button className="btn btn-outline btn-error btn-sm" title="Eliminar venta" aria-label="Eliminar venta" onClick={() => setPendingDelete(sale)}><DeleteIcon className="h-5 w-5" /></button>
-                    </>}
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {canUpdateSales && <button className="btn btn-outline btn-warning btn-sm" title="Editar pago y vuelto" aria-label="Editar pago y vuelto" onClick={() => openEdit(sale)}><EditIcon className="h-5 w-5" /></button>}
+                      {canDeleteSales && <button className="btn btn-outline btn-error btn-sm" title="Eliminar venta" aria-label="Eliminar venta" onClick={() => setPendingDelete(sale)}><DeleteIcon className="h-5 w-5" /></button>}
+                    </div>
                   </td>
                 )}
               </tr>
@@ -371,10 +373,8 @@ export default function SalesHistory() {
                 <div className="mt-3 flex justify-end gap-2 border-t border-base-300 pt-2">
                   <button className="btn btn-sm btn-outline" onClick={() => setSelectedSale(sale)}>Ver venta</button>
                   {canViewAudit && <AuditLogButton targetType="SaleController:helados-sale" targetId={sale.id} targetLabel={`Venta #${sale.id}`} />}
-                  {isGlobalAdmin && <>
-                    <button className="btn btn-outline btn-warning btn-sm" title="Editar pago y vuelto" aria-label="Editar pago y vuelto" onClick={() => openEdit(sale)}><EditIcon className="h-5 w-5" /></button>
-                    <button className="btn btn-outline btn-error btn-sm" title="Eliminar venta" aria-label="Eliminar venta" onClick={() => setPendingDelete(sale)}><DeleteIcon className="h-5 w-5" /></button>
-                  </>}
+                  {canUpdateSales && <button className="btn btn-outline btn-warning btn-sm" title="Editar pago y vuelto" aria-label="Editar pago y vuelto" onClick={() => openEdit(sale)}><EditIcon className="h-5 w-5" /></button>}
+                  {canDeleteSales && <button className="btn btn-outline btn-error btn-sm" title="Eliminar venta" aria-label="Eliminar venta" onClick={() => setPendingDelete(sale)}><DeleteIcon className="h-5 w-5" /></button>}
                 </div>
               </article>
             )}

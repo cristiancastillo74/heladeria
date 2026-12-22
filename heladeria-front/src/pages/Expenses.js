@@ -22,9 +22,13 @@ const Expenses = () => {
     const [currentExpense, setCurrentExpense]           = useState({descripcion:'', amount:0, user:null, branch:null});
     const [isEditing, setIsEditing]                     = useState(false);
     const [saveError, setSaveError]                     = useState('');
-    const { currentUser, activeBranch, activeBranchId } = useAuth();
-    const canManageExpenses = ['ADMIN_GLOBAL'].includes(currentUser?.role);
-    const canViewAudit = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
+    const { currentUser, activeBranch, activeBranchId, isGlobalAdmin, hasPermission } = useAuth();
+    const canCreate = hasPermission('expenses.create');
+    const canUpdate = hasPermission('expenses.update');
+    const canDelete = hasPermission('expenses.delete');
+    const canSetExpenseDate = hasPermission('expenses.date.manage');
+    const canViewAudit = hasPermission('audit.view');
+    const canSeeActions = canViewAudit || canUpdate || canDelete;
     const [typeExpenseOptions, setTypeExpenseOptions]   = useState([]);
     const [filters, setFilters]                         = useState({ descripcion: '', amount: '', typeExpense: '' });
 
@@ -59,9 +63,9 @@ const Expenses = () => {
         }, []);
 
       const visibleExpenses = useMemo(() => {
-        if (!activeBranchId) return currentUser?.role === 'ADMIN_GLOBAL' ? [] : expense;
+        if (!activeBranchId) return isGlobalAdmin ? [] : expense;
         return expense.filter((item) => String(item.branch?.id) === String(activeBranchId));
-      }, [expense, activeBranchId, currentUser?.role]);
+      }, [expense, activeBranchId, isGlobalAdmin]);
 
       const expenseTypeOptions = useMemo(() => {
         const options = new Set(typeExpenseOptions.filter(Boolean));
@@ -119,7 +123,7 @@ const Expenses = () => {
                 descripcion: currentExpense.descripcion.trim(),
                 amount: Number(currentExpense.amount),
                 typeExpense: currentExpense.typeExpense,
-                ...(canManageExpenses ? { expenseDate: currentExpense.expenseDate } : {}),
+                ...(canSetExpenseDate ? { expenseDate: currentExpense.expenseDate } : {}),
                 user: currentUser ? { idUser: currentUser.id } : null,
                 branch: { id: Number(branchForExpense.id) }
             };
@@ -166,13 +170,15 @@ return (
       <h1 className="text-xl font-bold sm:text-2xl">
         REGISTRO DE GASTOS
       </h1>
-      <button
-        className="btn btn-outline btn-primary w-full sm:w-auto"
-        onClick={openCreateModal}
-      >
-        <AddIcon className="h-5 w-5" />
-        Registrar Gasto
-      </button>
+      {canCreate && (
+        <button
+          className="btn btn-outline btn-primary w-full sm:w-auto"
+          onClick={openCreateModal}
+        >
+          <AddIcon className="h-5 w-5" />
+          Registrar Gasto
+        </button>
+      )}
     </div>
 
     {/* Tabla */}
@@ -181,7 +187,7 @@ return (
         auditType="ExpenseController:helados-expenses"
         containerClassName="w-full min-w-0 max-w-none p-0"
         tableClassName="table table-zebra w-full min-w-[980px] border text-sm"
-        columns={canViewAudit
+        columns={canSeeActions
           ? [
               'ID',
               'GASTO',
@@ -224,11 +230,10 @@ return (
               {ex.branch?.name || 'Sin sucursal'}
             </td>
 
-            {canViewAudit && (
+            {canSeeActions && (
               <td>
-                <div className="flex justify-center">
-                  {canManageExpenses && (
-                    <>
+                <div className="flex justify-center gap-2">
+                  {canUpdate && (
                     <button
                       className="btn btn-outline btn-warning btn-sm"
                       title="Editar gasto"
@@ -237,6 +242,8 @@ return (
                     >
                       <EditIcon className="w-5 h-5 text-current" />
                     </button>
+                  )}
+                  {canDelete && (
                     <button
                       className="btn btn-outline btn-error btn-sm"
                       title="Eliminar gasto"
@@ -245,7 +252,6 @@ return (
                     >
                       <DeleteIcon className="w-5 h-5 text-current" />
                     </button>
-                    </>
                   )}
                 </div>
               </td>
@@ -279,8 +285,7 @@ return (
                 targetId={ex.id}
                 targetLabel={ex.descripcion}
               />
-              {canManageExpenses && (
-                <>
+              {canUpdate && (
                 <button
                   type="button"
                   className="btn btn-outline btn-warning btn-sm"
@@ -290,6 +295,8 @@ return (
                 >
                   <EditIcon className="h-5 w-5" />
                 </button>
+              )}
+              {canDelete && (
                 <button
                   type="button"
                   className="btn btn-outline btn-error btn-sm"
@@ -299,7 +306,6 @@ return (
                 >
                   <DeleteIcon className="h-5 w-5" />
                 </button>
-                </>
               )}
             </div>
           </article>
@@ -393,7 +399,7 @@ return (
             />
           </div>
 
-          {canManageExpenses && (
+          {canSetExpenseDate && (
             <div>
               <label className="label">
                 <span className="label-text">Fecha del gasto</span>

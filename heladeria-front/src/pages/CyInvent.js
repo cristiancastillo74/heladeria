@@ -19,8 +19,10 @@ import { matchesNumber, matchesOption, matchesText } from '../utils/tableFilters
     const [error,   setError]                   = useState(null);
     const [currentCyInvent, setCurrentInvent]   = useState({ fraction:"", status:"", branch:null, cylinder:null});
     const [isEditing, setIsEditing]             = useState(false);
-    const { currentUser, activeBranch, activeBranchId } = useAuth();
-    const canManageInventory = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
+    const { currentUser, activeBranch, activeBranchId, hasPermission } = useAuth();
+    const canCreate = hasPermission('cylinder-inventory.create');
+    const canUpdate = hasPermission('cylinder-inventory.update');
+    const canDelete = hasPermission('cylinder-inventory.delete');
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     const [filters, setFilters]                 = useState({ flavor: '', status: '', usage: '' });
     
@@ -211,7 +213,7 @@ return (
             </td>
             <td>
               <div className="flex flex-col sm:flex-row gap-2 justify-center min-w-[150px]">
-                {canManageInventory && (
+                {canUpdate && (
                   <button
                     className="btn btn-outline btn-warning btn-sm"
                     title="Editar inventario"
@@ -222,7 +224,7 @@ return (
                   </button>
                 )}
 
-                {canManageInventory && (
+                {canDelete && (
                   <button
                     className="btn btn-outline btn-error btn-sm"
                     title="Eliminar inventario"
@@ -237,7 +239,7 @@ return (
           </tr>
         )}
         extraAction={
-          canManageInventory && (
+          canCreate && (
             <button
               className="btn btn-outline btn-primary w-full sm:w-auto"
               onClick={openCreateModal}

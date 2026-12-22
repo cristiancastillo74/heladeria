@@ -2,6 +2,7 @@ package com.heladeria.heladeria.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import java.math.BigDecimal;
+import java.util.List;
 
 public record UserManagementRequestDTO(
         @NotBlank String firstName,
@@ -13,7 +14,8 @@ public record UserManagementRequestDTO(
         String workDays,
         @NotBlank String username,
         String password,
-        @NotBlank String role,
+        String role,
+        List<Long> roleIds,
         Long branchId,
         Boolean canViewInventory
 ) {}

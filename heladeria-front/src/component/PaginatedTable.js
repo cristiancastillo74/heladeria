@@ -30,10 +30,9 @@ const PaginatedTable = ({
   containerClassName = 'max-w-7xl mx-auto p-4',
   tableClassName = 'table table-zebra max-w-7xl mx-auto border'
 }) => {
-  const { currentUser } = useAuth();
+  const { hasPermission } = useAuth();
   const hasActionsColumn = columns.some((column) => column.trim().toLowerCase() === 'acciones');
-  const showAudit = Boolean(auditType && hasActionsColumn
-    && ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role));
+  const showAudit = Boolean(auditType && hasActionsColumn && hasPermission('audit.view'));
   const [paginaActual, setPaginaActual] = useState(0);
   const [orden, setOrden] = useState(defaultSort);
   const isControlledPage = pageIndex !== undefined && Boolean(onPageIndexChange);

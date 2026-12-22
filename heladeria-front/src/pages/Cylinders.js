@@ -3,8 +3,13 @@ import { deleteCylinder, getCylinder, saveCylinder } from '../services/cylinderS
 import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon, SaveIcon } from '../assets/icons';
 import { matchesText } from '../utils/tableFilters';
+import { useAuth } from '../context/AuthContext';
 
 const Cylinders = () => {
+    const { hasPermission } = useAuth();
+    const canCreate = hasPermission('cylinders.create');
+    const canUpdate = hasPermission('cylinders.update');
+    const canDelete = hasPermission('cylinders.delete');
     const [cylinders, setCylinders]             = useState([]);
     const [filters, setFilters]                 = useState({ flavor: '' });
     const [loading, setLoading]                 = useState(true);
@@ -122,35 +127,41 @@ return (
 
             <td>
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                <button
-                  className="btn btn-outline btn-warning btn-sm"
-                  title="Editar cilindro"
-                  aria-label="Editar cilindro"
-                  onClick={() => openEditModal(cylinder)}
-                >
-                  <EditIcon className="w-5 h-5 text-current" />
-                </button>
+                {canUpdate && (
+                  <button
+                    className="btn btn-outline btn-warning btn-sm"
+                    title="Editar cilindro"
+                    aria-label="Editar cilindro"
+                    onClick={() => openEditModal(cylinder)}
+                  >
+                    <EditIcon className="w-5 h-5 text-current" />
+                  </button>
+                )}
 
-                <button
-                  className="btn btn-outline btn-error btn-sm"
-                  title="Eliminar cilindro"
-                  aria-label="Eliminar cilindro"
-                  onClick={() => openConfirmDelete(cylinder.id)}
-                >
-                  <DeleteIcon className="w-5 h-5 text-current" />
-                </button>
+                {canDelete && (
+                  <button
+                    className="btn btn-outline btn-error btn-sm"
+                    title="Eliminar cilindro"
+                    aria-label="Eliminar cilindro"
+                    onClick={() => openConfirmDelete(cylinder.id)}
+                  >
+                    <DeleteIcon className="w-5 h-5 text-current" />
+                  </button>
+                )}
               </div>
             </td>
           </tr>
         )}
         extraAction={
-          <button
-            className="btn btn-outline btn-primary w-full sm:w-auto"
-            onClick={openCreateModal}
-          >
-            <AddIcon className="w-5 h-5 text-current" />
-            CREAR CILINDRO
-          </button>
+          canCreate && (
+            <button
+              className="btn btn-outline btn-primary w-full sm:w-auto"
+              onClick={openCreateModal}
+            >
+              <AddIcon className="w-5 h-5 text-current" />
+              CREAR CILINDRO
+            </button>
+          )
         }
         filasPorPagina={10}
         defaultSort={{ key: 'id', direction: 'desc' }}

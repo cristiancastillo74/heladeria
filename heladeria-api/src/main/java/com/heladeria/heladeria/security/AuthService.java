@@ -22,6 +22,12 @@ public class AuthService {
             throw new RuntimeException("Contraseña incorrecta");
         }
 
-        return jwtUtil.generateToken(user.getUsername(), user.getRole().name());
+        String primaryRole = user.getRoles() == null ? "NO_ROLE" : user.getRoles().stream()
+                .filter(role -> role != null)
+                .map(role -> role.getCode())
+                .sorted()
+                .findFirst()
+                .orElse("NO_ROLE");
+        return jwtUtil.generateToken(user.getUsername(), primaryRole);
     }
 }

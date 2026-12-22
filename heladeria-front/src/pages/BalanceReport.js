@@ -59,7 +59,7 @@ export default function BalanceReport() {
       showAlert({
         title: error.response?.status === 403 ? 'Acceso denegado' : 'Error al obtener el reporte',
         message: error.response?.status === 403
-          ? "No tienes permisos para consultar este reporte. Debes ingresar como ADMIN_GLOBAL."
+          ? "No tienes permisos para consultar este reporte."
           : "Error al obtener el reporte. Verifica las fechas y la conexión con el servidor.",
         variant: 'error'
       });

@@ -16,7 +16,14 @@ const calculateVat = (subtotal) => Math.round((subtotal * VAT_RATE + Number.EPSI
 export default function PurchaseOrderReport({ type }) {
   const isIceCream = type === 'ICE_CREAM';
   const title = isIceCream ? 'Pedido de helados' : 'Pedido de productos';
-  const { activeBranchId, activeBranch, availableBranches } = useAuth();
+  const { activeBranchId, activeBranch, availableBranches, hasPermission } = useAuth();
+  const typeKey = isIceCream ? 'ice-creams' : 'products';
+  const canViewOrders = hasPermission(`purchase-orders.${typeKey}.view`)
+    || hasPermission('purchase-orders.overview.view');
+  const canCreateOrders = hasPermission(`purchase-orders.${typeKey}.create`);
+  const canUpdateOrders = hasPermission(`purchase-orders.${typeKey}.update`);
+  const canLoadCandidates = hasPermission(`purchase-orders.${typeKey}.view`)
+    || canCreateOrders || canUpdateOrders;
   const [branchId, setBranchId] = useState(activeBranchId || '');
   const [candidates, setCandidates] = useState([]);
   const [selectedItems, setSelectedItems] = useState([]);
@@ -28,6 +35,8 @@ export default function PurchaseOrderReport({ type }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const canEditCurrentOrder = currentOrderId ? canUpdateOrders : canCreateOrders;
+  const canSaveCurrentOrder = currentOrderId ? canUpdateOrders : canCreateOrders;
 
   const total = useMemo(() => selectedItems.reduce(
     (sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 0), 0
@@ -54,22 +63,27 @@ export default function PurchaseOrderReport({ type }) {
   };
 
   useEffect(() => {
+    if (!canViewOrders) {
+      setLoading(false);
+      return;
+    }
     loadOrders()
       .catch((requestError) => {
         setError(requestError.response?.data?.message || 'No se pudo cargar el módulo de pedidos.');
       })
       .finally(() => setLoading(false));
-  }, [type]);
+  }, [type, canViewOrders]);
 
   useEffect(() => {
-    if (!branchId) {
+    if (!branchId || !canLoadCandidates) {
       setCandidates([]);
       return;
     }
     loadCandidates(branchId).catch((requestError) => {
       setError(requestError.response?.data?.message || 'No se pudo cargar el inventario de la sucursal.');
     });
-  }, [branchId, type]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchId, type, canLoadCandidates]);
 
   useEffect(() => {
     if (!currentOrderId && selectedItems.length === 0) {
@@ -121,7 +135,7 @@ export default function PurchaseOrderReport({ type }) {
       setBranchId(String(saved.branchId));
       setOrderTitle(saved.title || '');
       setIncludePrices(saved.includePrices);
-      setCandidates(await loadCandidates(saved.branchId));
+      setCandidates(canLoadCandidates ? await loadCandidates(saved.branchId) : []);
       setSelectedItems(saved.items.map((item) => ({
         itemId: item.itemId,
         name: item.name,
@@ -138,6 +152,10 @@ export default function PurchaseOrderReport({ type }) {
   const saveOrder = async () => {
     setError('');
     setNotice('');
+    if (!canSaveCurrentOrder) {
+      setError('No tienes permiso para guardar este pedido.');
+      return;
+    }
     if (!branchId) {
       setError('Selecciona una sucursal.');
       return;
@@ -256,7 +274,9 @@ export default function PurchaseOrderReport({ type }) {
         <div className="flex gap-2">
           <button className="btn btn-outline btn-error" onClick={exportPdf}><PdfIcon className="h-5 w-5" />PDF</button>
           <button className="btn btn-outline btn-success" onClick={exportExcel}><ExcelIcon className="h-5 w-5" />Excel</button>
-          <button className="btn btn-primary" onClick={saveOrder} disabled={saving}>{saving ? 'Guardando...' : currentOrderId ? 'Guardar cambios' : 'Guardar reporte'}</button>
+          {canSaveCurrentOrder && (
+            <button className="btn btn-primary" onClick={saveOrder} disabled={saving}>{saving ? 'Guardando...' : currentOrderId ? 'Guardar cambios' : 'Guardar reporte'}</button>
+          )}
         </div>
       </header>
 
@@ -275,10 +295,10 @@ export default function PurchaseOrderReport({ type }) {
         </div>
         <label className="form-control sm:col-span-2">
           <span className="label-text mb-1">Nombre del pedido</span>
-          <input className="input input-bordered" value={orderTitle} placeholder={title} onChange={(event) => setOrderTitle(event.target.value)} />
+          <input className="input input-bordered" disabled={!canEditCurrentOrder} value={orderTitle} placeholder={title} onChange={(event) => setOrderTitle(event.target.value)} />
         </label>
         <label className="label cursor-pointer justify-start gap-3 sm:col-span-3">
-          <input type="checkbox" className="toggle toggle-primary" checked={includePrices} onChange={(event) => setIncludePrices(event.target.checked)} />
+          <input type="checkbox" className="toggle toggle-primary" disabled={!canEditCurrentOrder} checked={includePrices} onChange={(event) => setIncludePrices(event.target.checked)} />
           <span className="label-text">Incluir precios en el reporte</span>
         </label>
       </section>
@@ -299,7 +319,7 @@ export default function PurchaseOrderReport({ type }) {
                     <td>{candidate.name}</td>
                     <td>{Number(candidate.currentStock).toFixed(isIceCream ? 2 : 0)} {candidate.unit}</td>
                     <td>{candidate.unitPrice == null ? '—' : money(candidate.unitPrice)}</td>
-                    <td><button className="btn btn-sm" disabled={!branchId || selected} onClick={() => addItem(candidate)}>{selected ? 'Agregado' : 'Agregar'}</button></td>
+                    <td><button className="btn btn-sm" disabled={!branchId || selected || !canEditCurrentOrder} onClick={() => addItem(candidate)}>{selected ? 'Agregado' : 'Agregar'}</button></td>
                   </tr>;
                 })}
                 {branchId && candidates.length === 0 && <tr><td colSpan="4" className="py-8 text-center text-base-content/60">No hay artículos para mostrar.</td></tr>}
@@ -321,12 +341,12 @@ export default function PurchaseOrderReport({ type }) {
                 {selectedItems.map((item) => <tr key={item.itemId}>
                   <td>{item.name}</td>
                   <td>{Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} {item.unit}</td>
-                  <td><input aria-label={`Cantidad ${item.name}`} type="number" min="0.5" step="0.5" className="input input-bordered input-sm w-24" value={item.quantity} onChange={(event) => updateLine(item.itemId, 'quantity', event.target.value)} /></td>
+                  <td><input aria-label={`Cantidad ${item.name}`} type="number" min="0.5" step="0.5" disabled={!canEditCurrentOrder} className="input input-bordered input-sm w-24" value={item.quantity} onChange={(event) => updateLine(item.itemId, 'quantity', event.target.value)} /></td>
                   {includePrices && <>
-                    <td><input aria-label={`Precio ${item.name}`} type="number" min="0" step="0.01" className="input input-bordered input-sm w-28" value={item.unitPrice} onChange={(event) => updateLine(item.itemId, 'unitPrice', event.target.value)} /></td>
+                    <td><input aria-label={`Precio ${item.name}`} type="number" min="0" step="0.01" disabled={!canEditCurrentOrder} className="input input-bordered input-sm w-28" value={item.unitPrice} onChange={(event) => updateLine(item.itemId, 'unitPrice', event.target.value)} /></td>
                     <td className="whitespace-nowrap">{money(Number(item.unitPrice || 0) * Number(item.quantity || 0))}</td>
                   </>}
-                  <td><button className="btn btn-ghost btn-sm text-error" title="Quitar del pedido" onClick={() => removeLine(item.itemId)}><DeleteIcon className="h-4 w-4" /></button></td>
+                  <td><button className="btn btn-ghost btn-sm text-error" title="Quitar del pedido" disabled={!canEditCurrentOrder} onClick={() => removeLine(item.itemId)}><DeleteIcon className="h-4 w-4" /></button></td>
                 </tr>)}
                 {selectedItems.length === 0 && <tr><td colSpan={includePrices ? 6 : 4} className="py-8 text-center text-base-content/60">Aún no agregas artículos.</td></tr>}
               </tbody>
@@ -342,7 +362,7 @@ export default function PurchaseOrderReport({ type }) {
         </section>
       </div>
 
-      <section className="mt-10 border-t border-base-300 pt-5">
+      {canViewOrders && <section className="mt-10 border-t border-base-300 pt-5">
         <h2 className="mb-3 text-lg font-semibold">Reportes guardados</h2>
         {visibleSavedOrders.length ? <div className="overflow-x-auto">
           <table className="table table-zebra">
@@ -357,7 +377,7 @@ export default function PurchaseOrderReport({ type }) {
             </tr>)}</tbody>
           </table>
         </div> : <p className="text-sm text-base-content/60">Todavía no hay reportes guardados.</p>}
-      </section>
+      </section>}
     </main>
   );
 }

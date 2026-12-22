@@ -15,8 +15,10 @@ const ProInvent = () => {
     const [isEditing, setIsEditing]                     = useState(false);
     const [addToExisting, setAddToExisting]             = useState(false);
     const [currentProInvent, setCurrentProInvent]       = useState({ product: null, stock: "" ,user:null, branch:null});
-    const {currentUser, activeBranch, activeBranchId}    = useAuth();
-    const canManageInventory = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role);
+    const { currentUser, activeBranch, activeBranchId, hasPermission } = useAuth();
+    const canCreate = hasPermission('product-inventory.create');
+    const canUpdate = hasPermission('product-inventory.update');
+    const canDelete = hasPermission('product-inventory.delete');
     const [confirmDeleteId, setConfirmDeleteId]         = useState(null);
     const [filters, setFilters]                         = useState({ product: '', stock: '' });
 
@@ -163,7 +165,7 @@ return (
 
             <td>
               <div className="flex flex-col sm:flex-row gap-2 justify-center min-w-[150px]">
-                {canManageInventory && (
+                {canUpdate && (
                   <button
                     className="btn btn-outline btn-warning btn-sm"
                     title="Editar inventario"
@@ -174,7 +176,7 @@ return (
                   </button>
                 )}
 
-                {canManageInventory && (
+                {canDelete && (
                   <button
                     className="btn btn-outline btn-error btn-sm"
                     title="Eliminar inventario"
@@ -189,7 +191,7 @@ return (
           </tr>
         )}
         extraAction={
-          canManageInventory && (
+          canCreate && (
             <button
               className="btn btn-outline btn-primary w-full sm:w-auto"
               onClick={openCreateModal}

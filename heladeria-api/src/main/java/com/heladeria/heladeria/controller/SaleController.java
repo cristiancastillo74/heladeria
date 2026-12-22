@@ -2,7 +2,6 @@ package com.heladeria.heladeria.controller;
 
 import com.heladeria.heladeria.model.Sale;
 import com.heladeria.heladeria.model.SaleItem;
-import com.heladeria.heladeria.model.Role;
 import com.heladeria.heladeria.model.User;
 import com.heladeria.heladeria.dto.SaleFlavorDetailDTO;
 import com.heladeria.heladeria.dto.SaleHistoryDTO;
@@ -10,6 +9,7 @@ import com.heladeria.heladeria.dto.SaleItemDetailDTO;
 import com.heladeria.heladeria.repository.BranchRepository;
 import com.heladeria.heladeria.repository.SaleRepository;
 import com.heladeria.heladeria.repository.UserRepository;
+import com.heladeria.heladeria.security.UserAccessService;
 import com.heladeria.heladeria.service.SaleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,8 +41,11 @@ public class SaleController {
     private UserRepository userRepository;
     @Autowired
     private BranchRepository branchRepository;
+    @Autowired
+    private UserAccessService accessService;
 
     @GetMapping("/sale")
+    @PreAuthorize("hasAuthority('sales.history.view')")
     public Page<SaleHistoryDTO> getSales(
             @RequestParam(value = "branchId", required = false) Long branchId,
             @RequestParam(defaultValue = "0") int page,
@@ -58,7 +62,7 @@ public class SaleController {
         LocalDateTime endDate = date == null ? null : date.plusDays(1).atStartOfDay();
         String normalizedUsername = username == null || username.isBlank() ? null : username.trim();
         Page<Sale> sales;
-        if (actor.getRole() == Role.ADMIN_GLOBAL) {
+        if (accessService.hasAllBranches(actor)) {
             if (branchId == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona una sucursal");
             }
@@ -75,27 +79,28 @@ public class SaleController {
     }
 
     @GetMapping("/sale/{id}")
+    @PreAuthorize("hasAuthority('sales.history.view')")
     public SaleHistoryDTO getSale(@PathVariable Long id, Authentication authentication) {
         User actor = getActor(authentication);
         Sale sale = saleService.buscarSalePorId(id);
         if (sale == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Venta no encontrada");
-        if (actor.getRole() != Role.ADMIN_GLOBAL && !sale.getUser().getIdUser().equals(actor.getIdUser())) {
+        if (!accessService.hasAllBranches(actor) && !sale.getUser().getIdUser().equals(actor.getIdUser())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo puedes consultar tus propias ventas");
         }
         return toHistory(sale);
     }
 
     @PostMapping("/sale")
+    @PreAuthorize("hasAuthority('sales.create')")
     public ResponseEntity<Sale> crearVenta(
         @RequestBody Sale sale,
         @RequestParam(value = "branchId", required = false) Long requestedBranchId,
         Authentication authentication
         ){
-        User user = userRepository.findByUsername(authentication.getName())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        User user = getActor(authentication);
 
         Long branchId;
-        if (user.getRole() == Role.ADMIN_GLOBAL) {
+        if (accessService.hasAllBranches(user)) {
             if (requestedBranchId == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona la sucursal para la venta");
             }
@@ -114,26 +119,35 @@ public class SaleController {
     }
 
     @PutMapping("/sale/{id}")
+    @PreAuthorize("hasAuthority('sales.update')")
     public SaleHistoryDTO correctSale(@PathVariable Long id, @RequestBody Sale replacement, Authentication authentication) {
-        requireGlobalAdmin(authentication);
+        User actor = getActor(authentication);
+        Sale sale = saleService.buscarSalePorId(id);
+        if (sale == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Venta no encontrada");
+        ensureCanManageSale(actor, sale);
         return toHistory(saleService.corregirVenta(id, replacement));
     }
 
     @DeleteMapping("/sale/{id}")
+    @PreAuthorize("hasAuthority('sales.delete')")
     public ResponseEntity<Void> deleteSale(@PathVariable Long id, Authentication authentication) {
-        requireGlobalAdmin(authentication);
+        User actor = getActor(authentication);
+        Sale sale = saleService.buscarSalePorId(id);
+        if (sale == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Venta no encontrada");
+        ensureCanManageSale(actor, sale);
         saleService.eliminarVentaRestaurandoInventario(id);
         return ResponseEntity.noContent().build();
     }
 
     private User getActor(Authentication authentication) {
-        return userRepository.findByUsername(authentication.getName())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        return accessService.actor(authentication);
     }
 
-    private void requireGlobalAdmin(Authentication authentication) {
-        if (getActor(authentication).getRole() != Role.ADMIN_GLOBAL) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo ADMIN_GLOBAL puede editar o eliminar ventas");
+    private void ensureCanManageSale(User actor, Sale sale) {
+        if (accessService.hasAllBranches(actor)) return;
+        if (actor.getBranch() == null || sale.getBranch() == null
+                || !actor.getBranch().getId().equals(sale.getBranch().getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No puedes modificar ventas de otra sucursal");
         }
     }
 

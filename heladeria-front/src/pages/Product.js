@@ -5,8 +5,13 @@ import { getCategories } from "../services/categoryService";
 import { getProductStatuses } from '../services/adminConfigService';
 import { EditIcon, DeleteIcon, SaveIcon, AddIcon} from '../assets/icons';
 import { matchesOption, matchesText } from '../utils/tableFilters';
+import { useAuth } from '../context/AuthContext';
 
 const Products = () => {
+    const { hasPermission } = useAuth();
+    const canCreate = hasPermission('products.create');
+    const canUpdate = hasPermission('products.update');
+    const canDelete = hasPermission('products.delete');
     const [products, setProducts]               = useState([]);
     const [loading, setLoading]                 = useState(true);
     const [error, setError]                     = useState(null);
@@ -177,35 +182,41 @@ return (
 
             <td>
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                <button
-                  className="btn btn-outline btn-warning btn-sm"
-                  title="Editar producto"
-                  aria-label="Editar producto"
-                  onClick={() => openEditModal(product)}
-                >
-                  <EditIcon className="w-5 h-5 text-current" />
-                </button>
+                {canUpdate && (
+                  <button
+                    className="btn btn-outline btn-warning btn-sm"
+                    title="Editar producto"
+                    aria-label="Editar producto"
+                    onClick={() => openEditModal(product)}
+                  >
+                    <EditIcon className="w-5 h-5 text-current" />
+                  </button>
+                )}
 
-                <button
-                  className="btn btn-outline btn-error btn-sm"
-                  title="Eliminar producto"
-                  aria-label="Eliminar producto"
-                  onClick={() => openConfirmDelete(product.id)}
-                >
-                  <DeleteIcon className="w-5 h-5 text-current" />
-                </button>
+                {canDelete && (
+                  <button
+                    className="btn btn-outline btn-error btn-sm"
+                    title="Eliminar producto"
+                    aria-label="Eliminar producto"
+                    onClick={() => openConfirmDelete(product.id)}
+                  >
+                    <DeleteIcon className="w-5 h-5 text-current" />
+                  </button>
+                )}
               </div>
             </td>
           </tr>
         )}
         extraAction={
-          <button
-            className="btn btn-outline btn-primary w-full sm:w-auto"
-            onClick={openCreateModal}
-          >
-            <AddIcon className="w-5 h-5 text-current" />
-            CREAR PRODUCTO
-          </button>
+          canCreate && (
+            <button
+              className="btn btn-outline btn-primary w-full sm:w-auto"
+              onClick={openCreateModal}
+            >
+              <AddIcon className="w-5 h-5 text-current" />
+              CREAR PRODUCTO
+            </button>
+          )
         }
         filasPorPagina={10}
         defaultSort={{ key: 'id', direction: 'desc' }}

@@ -6,6 +6,7 @@ import { showAlert } from './DialogHost';
 import { productExtraAdminService } from '../services/adminConfigService';
 import { getProducts } from '../services/productService';
 import { matchesText } from '../utils/tableFilters';
+import { useAuth } from '../context/AuthContext';
 
 const blankEntry = {
   iceCreamProductId: '',
@@ -16,6 +17,10 @@ const blankEntry = {
 const auditType = 'AdminConfigurationController:api-admin-product-extras';
 
 export default function ProductExtrasSettings() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('settings.product-extras.create');
+  const canUpdate = hasPermission('settings.product-extras.update');
+  const canDelete = hasPermission('settings.product-extras.delete');
   const [extras, setExtras] = useState([]);
   const [products, setProducts] = useState([]);
   const [entry, setEntry] = useState(blankEntry);
@@ -214,24 +219,28 @@ export default function ProductExtrasSettings() {
                 <td className="text-center">{item.quantity}</td>
                 <td>
                   <div className="flex flex-col justify-center gap-2 sm:flex-row">
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-warning btn-sm"
-                      title="Editar"
-                      aria-label="Editar producto extra"
-                      onClick={() => beginEdit(item)}
-                    >
-                      <EditIcon className="h-5 w-5" />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-error btn-sm"
-                      title="Eliminar"
-                      aria-label="Eliminar producto extra"
-                      onClick={() => removeEntry(item)}
-                    >
-                      <DeleteIcon className="h-5 w-5" />
-                    </button>
+                    {canUpdate && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-warning btn-sm"
+                        title="Editar"
+                        aria-label="Editar producto extra"
+                        onClick={() => beginEdit(item)}
+                      >
+                        <EditIcon className="h-5 w-5" />
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-error btn-sm"
+                        title="Eliminar"
+                        aria-label="Eliminar producto extra"
+                        onClick={() => removeEntry(item)}
+                      >
+                        <DeleteIcon className="h-5 w-5" />
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -265,24 +274,28 @@ export default function ProductExtrasSettings() {
                     targetId={item.id}
                     targetLabel={`${item.iceCreamName} - ${item.extraName}`}
                   />
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-warning btn-sm"
-                    title="Editar"
-                    aria-label="Editar producto extra"
-                    onClick={() => beginEdit(item)}
-                  >
-                    <EditIcon className="h-5 w-5" />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-error btn-sm"
-                    title="Eliminar"
-                    aria-label="Eliminar producto extra"
-                    onClick={() => removeEntry(item)}
-                  >
-                    <DeleteIcon className="h-5 w-5" />
-                  </button>
+                  {canUpdate && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-warning btn-sm"
+                      title="Editar"
+                      aria-label="Editar producto extra"
+                      onClick={() => beginEdit(item)}
+                    >
+                      <EditIcon className="h-5 w-5" />
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-error btn-sm"
+                      title="Eliminar"
+                      aria-label="Eliminar producto extra"
+                      onClick={() => removeEntry(item)}
+                    >
+                      <DeleteIcon className="h-5 w-5" />
+                    </button>
+                  )}
                 </div>
               </article>
             )}
@@ -290,7 +303,7 @@ export default function ProductExtrasSettings() {
         )}
       </section>
 
-      <form className="h-fit border-l border-base-300 pl-0 lg:pl-6" onSubmit={saveEntry}>
+      {(editingId ? canUpdate : canCreate) && <form className="h-fit border-l border-base-300 pl-0 lg:pl-6" onSubmit={saveEntry}>
         <h2 className="text-lg font-semibold">
           {editingId ? 'Editar producto extra' : 'Agregar producto extra'}
         </h2>
@@ -357,7 +370,7 @@ export default function ProductExtrasSettings() {
             </button>
           )}
         </div>
-      </form>
+      </form>}
     </div>
   );
 }

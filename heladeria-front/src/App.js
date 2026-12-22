@@ -18,14 +18,19 @@ import ProductReport from './pages/ProductReport';
 import CylinderReport from './pages/CyliderReport';
 import Login from './pages/Login';
 import Users from './pages/Users';
+import Roles from './pages/Roles';
 import AdminSettings from './pages/AdminSettings';
 import PurchaseOrderReport from './pages/PurchaseOrderReport';
 import PurchaseOrdersOverview from './pages/PurchaseOrdersOverview';
 import SalesHistory from './pages/SalesHistory';
 
 function ProtectedLayout() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isRefreshing } = useAuth();
   const location = useLocation();
+
+  if (isRefreshing) {
+    return <p className="p-10 text-center">Cargando sesión...</p>;
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
@@ -35,61 +40,71 @@ function ProtectedLayout() {
 }
 
 function LoginRoute() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isRefreshing } = useAuth();
+  if (isRefreshing) return <p className="p-10 text-center">Cargando sesión...</p>;
   return isAuthenticated ? <Navigate to="/" replace /> : <Login />;
 }
 
-function AdminUsersRoute() {
-  const { currentUser } = useAuth();
-  if (!['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role)) {
-    return <Navigate to="/" replace />;
-  }
-  return <Users />;
+const firstAccessibleRoute = (hasPermission) => {
+  const routes = [
+    ['screen.dashboard', '/'],
+    ['screen.sales.create', '/sales'],
+    ['screen.sales.history', '/sales/history'],
+    ['screen.expenses', '/expenses'],
+    ['screen.cylinder-inventory', '/cyInvent'],
+    ['screen.product-inventory', '/proInvent'],
+    ['screen.cylinders', '/cylinder'],
+    ['screen.products', '/product'],
+    ['screen.users', '/users'],
+    ['screen.roles', '/roles'],
+    ['screen.settings', '/admin/configuration'],
+    ['screen.reports.sales', '/reports/sales'],
+    ['screen.reports.sales-trend', '/reports/sales/trend'],
+    ['screen.reports.balance', '/reports/balance'],
+    ['screen.reports.inventory-products', '/reports/products'],
+    ['screen.reports.inventory-cylinders', '/reports/cylinders'],
+    ['screen.reports.orders.products', '/reports/orders/products'],
+    ['screen.reports.orders.ice-creams', '/reports/orders/ice-creams'],
+    ['screen.reports.orders.overview', '/reports/orders']
+  ];
+  return routes.find(([permission]) => hasPermission(permission))?.[1] || '/sin-acceso';
+};
+
+function HomeRoute() {
+  const { hasPermission } = useAuth();
+  return hasPermission('screen.dashboard')
+    ? <Dashboard />
+    : <Navigate to={firstAccessibleRoute(hasPermission)} replace />;
 }
 
-function CatalogManagementRoute({ children }) {
-  const { currentUser } = useAuth();
-  if (!['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role)) {
-    return <Navigate to="/sales" replace />;
-  }
-  return children;
+function PermissionRoute({ permission, children }) {
+  const { hasPermission } = useAuth();
+  return hasPermission(permission) ? children : <Navigate to="/sin-acceso" replace />;
 }
 
-function GlobalAdminSettingsRoute() {
-  const { currentUser } = useAuth();
-  if (currentUser?.role !== 'ADMIN_GLOBAL') return <Navigate to="/" replace />;
-  return <AdminSettings />;
-}
-
-function GlobalDashboardRoute() {
-  const { currentUser } = useAuth();
-  if (currentUser?.role !== 'ADMIN_GLOBAL') return <Navigate to="/sales" replace />;
-  return <Dashboard />;
-}
-
-function GlobalSalesTrendRoute() {
-  const { currentUser } = useAuth();
-  if (currentUser?.role !== 'ADMIN_GLOBAL') return <Navigate to="/sales" replace />;
-  return <SalesTrendReport />;
-}
-
-function GlobalPurchaseOrderRoute({ type }) {
-  const { currentUser } = useAuth();
-  if (currentUser?.role !== 'ADMIN_GLOBAL') return <Navigate to="/sales" replace />;
-  return <PurchaseOrderReport type={type} />;
-}
-
-function GlobalPurchaseOrdersOverviewRoute() {
-  const { currentUser } = useAuth();
-  if (currentUser?.role !== 'ADMIN_GLOBAL') return <Navigate to="/sales" replace />;
-  return <PurchaseOrdersOverview />;
-}
-
-function InventoryRoute({ children }) {
-  const { currentUser } = useAuth();
-  const mayView = ['ADMIN_GLOBAL', 'ADMIN_BRANCH'].includes(currentUser?.role)
-    || (currentUser?.role === 'EMPLOYEE' && currentUser?.canViewInventory);
-  return mayView ? children : <Navigate to="/sales" replace />;
+function NoAccess() {
+  const { hasAnyPermission, logout } = useAuth();
+  const hasAny = hasAnyPermission(
+    'screen.dashboard', 'screen.sales.create', 'screen.sales.history', 'screen.expenses',
+    'screen.cylinder-inventory', 'screen.product-inventory', 'screen.cylinders', 'screen.products',
+    'screen.users', 'screen.roles', 'screen.settings', 'screen.reports.sales',
+    'screen.reports.sales-trend', 'screen.reports.balance', 'screen.reports.inventory-products',
+    'screen.reports.inventory-cylinders', 'screen.reports.orders.products',
+    'screen.reports.orders.ice-creams', 'screen.reports.orders.overview'
+  );
+  return (
+    <main className="mx-auto max-w-xl p-8 text-center">
+      <h1 className="text-2xl font-semibold">{hasAny ? 'Acceso no disponible' : 'Sin permisos asignados'}</h1>
+      <p className="mt-3 text-base-content/70">
+        {hasAny
+          ? 'No tienes permiso para acceder a esta pantalla. Usa el menú para ir a una sección permitida.'
+          : 'Tu usuario no tiene permisos asignados. Solicita a un administrador que te asigne un rol.'}
+      </p>
+      <button type="button" className="btn btn-outline mt-6" onClick={logout}>
+        Cerrar sesión
+      </button>
+    </main>
+  );
 }
 
 function App() {
@@ -105,24 +120,26 @@ function App() {
         <Routes>
           <Route path="/login" element={<LoginRoute />} />
           <Route element={<ProtectedLayout />}>
-            <Route path="/" element={<GlobalDashboardRoute />} />
-            <Route path="/reports/sales" element={<SalesReport />} />
-            <Route path="/reports/sales/trend" element={<GlobalSalesTrendRoute />} />
-            <Route path="/reports/balance" element={<BalanceReport />} />
-            <Route path="/reports/products" element={<ProductReport />} />
-            <Route path="/reports/cylinders" element={<CylinderReport />} />
-            <Route path="/reports/orders/products" element={<GlobalPurchaseOrderRoute type="PRODUCT" />} />
-            <Route path="/reports/orders/ice-creams" element={<GlobalPurchaseOrderRoute type="ICE_CREAM" />} />
-            <Route path="/reports/orders" element={<GlobalPurchaseOrdersOverviewRoute />} />
-            <Route path="/expenses" element={<Expenses />} />
-            <Route path="/cylinder" element={<CatalogManagementRoute><Cylinders /></CatalogManagementRoute>} />
-            <Route path="/product" element={<CatalogManagementRoute><Products /></CatalogManagementRoute>} />
-            <Route path="/cyInvent" element={<InventoryRoute><CyInvent /></InventoryRoute>} />
-            <Route path="/proInvent" element={<InventoryRoute><ProInvent /></InventoryRoute>} />
-            <Route path="/sales" element={<Sales />} />
-            <Route path="/sales/history" element={<SalesHistory />} />
-            <Route path="/users" element={<AdminUsersRoute />} />
-            <Route path="/admin/configuration" element={<GlobalAdminSettingsRoute />} />
+            <Route path="/" element={<HomeRoute />} />
+            <Route path="/reports/sales" element={<PermissionRoute permission="screen.reports.sales"><SalesReport /></PermissionRoute>} />
+            <Route path="/reports/sales/trend" element={<PermissionRoute permission="screen.reports.sales-trend"><SalesTrendReport /></PermissionRoute>} />
+            <Route path="/reports/balance" element={<PermissionRoute permission="screen.reports.balance"><BalanceReport /></PermissionRoute>} />
+            <Route path="/reports/products" element={<PermissionRoute permission="screen.reports.inventory-products"><ProductReport /></PermissionRoute>} />
+            <Route path="/reports/cylinders" element={<PermissionRoute permission="screen.reports.inventory-cylinders"><CylinderReport /></PermissionRoute>} />
+            <Route path="/reports/orders/products" element={<PermissionRoute permission="screen.reports.orders.products"><PurchaseOrderReport type="PRODUCT" /></PermissionRoute>} />
+            <Route path="/reports/orders/ice-creams" element={<PermissionRoute permission="screen.reports.orders.ice-creams"><PurchaseOrderReport type="ICE_CREAM" /></PermissionRoute>} />
+            <Route path="/reports/orders" element={<PermissionRoute permission="screen.reports.orders.overview"><PurchaseOrdersOverview /></PermissionRoute>} />
+            <Route path="/expenses" element={<PermissionRoute permission="screen.expenses"><Expenses /></PermissionRoute>} />
+            <Route path="/cylinder" element={<PermissionRoute permission="screen.cylinders"><Cylinders /></PermissionRoute>} />
+            <Route path="/product" element={<PermissionRoute permission="screen.products"><Products /></PermissionRoute>} />
+            <Route path="/cyInvent" element={<PermissionRoute permission="screen.cylinder-inventory"><CyInvent /></PermissionRoute>} />
+            <Route path="/proInvent" element={<PermissionRoute permission="screen.product-inventory"><ProInvent /></PermissionRoute>} />
+            <Route path="/sales" element={<PermissionRoute permission="screen.sales.create"><Sales /></PermissionRoute>} />
+            <Route path="/sales/history" element={<PermissionRoute permission="screen.sales.history"><SalesHistory /></PermissionRoute>} />
+            <Route path="/users" element={<PermissionRoute permission="screen.users"><Users /></PermissionRoute>} />
+            <Route path="/roles" element={<PermissionRoute permission="screen.roles"><Roles /></PermissionRoute>} />
+            <Route path="/admin/configuration" element={<PermissionRoute permission="screen.settings"><AdminSettings /></PermissionRoute>} />
+            <Route path="/sin-acceso" element={<NoAccess />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

@@ -6,6 +6,7 @@ import { getSaleProInvents } from "../services/proInventService";
 import { getProductExtras } from "../services/productExtraService";
 import { useAuth } from "../context/AuthContext";
 import { showAlert, showPrompt } from "../component/DialogHost";
+import PaginatedTable from "../component/PaginatedTable";
 
 const createSaleTab = (id, branchId = '') => ({
   id,
@@ -80,8 +81,7 @@ const removeWorkspaceTab = (workspace, tabId, branchId) => {
 
 
 const Sales = () => {
-  const { currentUser, currentBranch, activeBranch, activeBranchId, availableBranches } = useAuth();
-  const isGlobalAdmin = currentUser?.role === 'ADMIN_GLOBAL';
+  const { currentUser, currentBranch, activeBranch, activeBranchId, availableBranches, isGlobalAdmin, hasPermission } = useAuth();
   const draftStorageKey = getDraftStorageKey(currentUser);
   const [salesWorkspace, setSalesWorkspace] = useState(() => loadWorkspace(draftStorageKey, activeBranchId || ''));
   const activeSale = salesWorkspace.tabs.find((tab) => tab.id === salesWorkspace.activeId);
@@ -467,103 +467,138 @@ const Sales = () => {
       </div>
 
       {/* Carrito */}
-      <table className="w-full border">
-        <thead>
-          <tr>
-            <th className="border p-2">Producto</th>
-            <th className="border p-2">Sabores</th>
-            <th className="border p-2">Depósito</th>
-            <th className="border p-2">Cantidad</th>
-            <th className="border p-2">Precio U</th>
-            <th className="border p-2">Subtotal</th>
-            <th className="border p-2">Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          {cart.map((item, idx) => {
-            const additions = getMandatoryAdditions(item);
+      <PaginatedTable
+        data={cart}
+        filasPorPagina={Math.max(cart.length, 1)}
+        showPagination={false}
+        enableSorting={false}
+        columns={['PRODUCTO', 'SABORES', 'DEPÓSITO', 'CANTIDAD', 'PRECIO U', 'SUBTOTAL', 'ACCIONES']}
+        emptyMessage="No hay productos en la venta."
+        containerClassName="w-full min-w-0 max-w-none p-0"
+        tableClassName="table table-zebra w-full min-w-[760px] border text-sm"
+        renderRow={(item, idx) => {
+          const additions = getMandatoryAdditions(item);
+          const unitPrice = item.price + (item.extraBall ? 0.5 : 0);
 
-            return (
-              <React.Fragment key={idx}>
-
-                {/* Producto principal */}
-                <tr className="bg-white">
-                  <td className="border p-2 font-semibold">
-                    {item.name}
-                  </td>
-
-                  <td className="border p-2">
-                    {item.sabores}
-                  </td>
-
-                  <td className="border p-2">
-                    {item.depotName || '—'}
-                  </td>
-
-                  <td className="border p-2 text-center">
-                    {item.cantidad}
-                  </td>
-
-                  <td className="border p-2 text-right">
-                    ${(item.price + (item.extraBall ? 0.5 : 0)).toFixed(2)}
-                  </td>
-
-                  <td className="border p-2 text-right">
-                    ${((item.price + (item.extraBall ? 0.5 : 0)) * item.cantidad).toFixed(2)}
-                  </td>
-
-                  <td className="border p-2 text-center">
-                    <button
-                      className="px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700"
-                      onClick={() => removeFromCart(idx)}
-                    >
-                      {item.isIceCream ? 'Eliminar' : '(−)'}
-                    </button>
-                  </td>
-                </tr>
-
-                {/* Productos adicionales obligatorios */}
-                {additions.map((addition, additionIdx) => (
-                  <tr
-                    key={`addition-${idx}-${additionIdx}`}
-                    className="bg-gray-50 text-gray-600"
+          return (
+            <React.Fragment key={idx}>
+              {/* Producto principal */}
+              <tr>
+                <td className="font-semibold">{item.name}</td>
+                <td>{item.sabores}</td>
+                <td>{item.depotName || '—'}</td>
+                <td className="text-center">{item.cantidad}</td>
+                <td className="text-right">${unitPrice.toFixed(2)}</td>
+                <td className="text-right">${(unitPrice * item.cantidad).toFixed(2)}</td>
+                <td className="text-center">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-error btn-sm"
+                    onClick={() => removeFromCart(idx)}
                   >
-                    <td className="border p-2 pl-6">
-                      <span className="text-gray-400 mr-2">↳</span>
-                      {addition.name}
+                    {item.isIceCream ? 'Eliminar' : 'Quitar uno'}
+                  </button>
+                </td>
+              </tr>
 
-                      <span className="block text-xs text-gray-400 ml-5">
-                        Adicional obligatorio ({addition.code})
-                      </span>
-                    </td>
+              {/* Productos adicionales obligatorios */}
+              {additions.map((addition, additionIdx) => (
+                <tr
+                  key={`addition-${idx}-${additionIdx}`}
+                  className="text-base-content/60"
+                >
+                  <td className="pl-6">
+                    <span className="mr-2 text-base-content/40">↳</span>
+                    {addition.name}
+                    <span className="block text-xs text-base-content/45">
+                      Adicional obligatorio ({addition.code})
+                    </span>
+                  </td>
+                  <td className="text-center">—</td>
+                  <td className="text-center">—</td>
+                  <td className="text-center">{addition.quantity}</td>
+                  <td className="text-right">$0.00</td>
+                  <td className="text-right font-medium text-success">$0.00</td>
+                  <td className="text-center text-base-content/40">—</td>
+                </tr>
+              ))}
+            </React.Fragment>
+          );
+        }}
+        mobileRender={(item, idx) => {
+          const additions = getMandatoryAdditions(item);
+          const unitPrice = item.price + (item.extraBall ? 0.5 : 0);
 
-                    <td className="border p-2 text-center">—</td>
+          return (
+            <article key={idx} className="min-w-0 rounded-md border border-base-300 bg-base-100 p-4 shadow-sm">
+              <div className="flex min-w-0 items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="break-words font-semibold">{item.name}</h3>
+                  <p className="mt-1 text-xs text-base-content/65">
+                    Cantidad: {item.cantidad}
+                  </p>
+                </div>
+                <p className="shrink-0 text-sm font-semibold">
+                  ${(unitPrice * item.cantidad).toFixed(2)}
+                </p>
+              </div>
 
-                    <td className="border p-2 text-center">—</td>
+              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div className="min-w-0">
+                  <dt className="text-xs text-base-content/60">Sabores</dt>
+                  <dd className="break-words">{item.sabores || '—'}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-base-content/60">Depósito</dt>
+                  <dd className="break-words">{item.depotName || '—'}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-base-content/60">Precio unitario</dt>
+                  <dd>${unitPrice.toFixed(2)}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-base-content/60">Cantidad</dt>
+                  <dd>{item.cantidad}</dd>
+                </div>
+              </dl>
 
-                    <td className="border p-2 text-center">
-                      {addition.quantity}
-                    </td>
+              {additions.length > 0 && (
+                <div className="mt-4 border-t border-base-300 pt-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                    Adicionales obligatorios
+                  </p>
+                  <ul className="mt-2 space-y-2 text-sm">
+                    {additions.map((addition, additionIdx) => (
+                      <li
+                        key={`addition-${idx}-${additionIdx}`}
+                        className="flex min-w-0 items-start justify-between gap-3 text-base-content/70"
+                      >
+                        <div className="min-w-0">
+                          <span className="break-words">{addition.name}</span>
+                          <span className="block text-xs text-base-content/50">
+                            Adicional obligatorio ({addition.code})
+                          </span>
+                        </div>
+                        <span className="shrink-0">x{addition.quantity}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-                    <td className="border p-2 text-right">
-                      $0.00
-                    </td>
-
-                    <td className="border p-2 text-right font-medium text-green-600">
-                      $0.00
-                    </td>
-
-                    <td className="border p-2 text-center text-gray-400">
-                      —
-                    </td>
-                  </tr>
-                ))}
-
-              </React.Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+              <div className="mt-3 flex justify-end gap-2 border-t border-base-300 pt-2">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-error btn-sm"
+                  onClick={() => removeFromCart(idx)}
+                >
+                  {item.isIceCream ? 'Eliminar' : 'Quitar uno'}
+                </button>
+              </div>
+            </article>
+          );
+        }}
+      />
 
       {/* Total */}
       <h2 className="mt-4 text-lg font-bold">
@@ -571,12 +606,14 @@ const Sales = () => {
       </h2>
 
       {/* Botón guardar */}
-      <button
-        className="mt-4 px-6 py-2 bg-blue-600 text-white rounded-lg"
-        onClick={handleSaveSale}
-      >
-        Guardar Venta
-      </button>
+      {hasPermission('sales.create') && (
+        <button
+          className="mt-4 px-6 py-2 bg-blue-600 text-white rounded-lg"
+          onClick={handleSaveSale}
+        >
+          Guardar Venta
+        </button>
+      )}
 
       
       {showModal && saleInfo && (

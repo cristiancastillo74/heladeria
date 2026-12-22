@@ -26,6 +26,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -67,11 +68,13 @@ public class AdminConfigurationController {
     }
 
     @GetMapping("/branches")
+    @PreAuthorize("hasAuthority('settings.branches.view')")
     public List<Branch> branches() {
         return branchRepository.findAll();
     }
 
     @PostMapping("/branches")
+    @PreAuthorize("hasAuthority('settings.branches.create')")
     public Branch createBranch(@Valid @RequestBody BranchRequestDTO request) {
         ensureBranchNameAvailable(request.name(), null);
         Branch branch = new Branch();
@@ -80,6 +83,7 @@ public class AdminConfigurationController {
     }
 
     @PutMapping("/branches/{id}")
+    @PreAuthorize("hasAuthority('settings.branches.update')")
     public Branch updateBranch(@PathVariable Long id, @Valid @RequestBody BranchRequestDTO request) {
         Branch branch = branchRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sucursal no encontrada"));
@@ -89,6 +93,7 @@ public class AdminConfigurationController {
     }
 
     @DeleteMapping("/branches/{id}")
+    @PreAuthorize("hasAuthority('settings.branches.delete')")
     public void deleteBranch(@PathVariable Long id) {
         Branch branch = branchRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sucursal no encontrada"));
@@ -101,11 +106,13 @@ public class AdminConfigurationController {
     }
 
     @GetMapping("/categories")
+    @PreAuthorize("hasAuthority('settings.categories.view')")
     public List<CatalogOptionDTO> categories() {
         return categoryRepository.findAll().stream().map(value -> new CatalogOptionDTO(value.getId(), value.getName(), null)).toList();
     }
 
     @PostMapping("/categories")
+    @PreAuthorize("hasAuthority('settings.categories.create')")
     public CatalogOptionDTO createCategory(@Valid @RequestBody CatalogValueRequestDTO request) {
         ensureUniqueName(categoryRepository.findByNameIgnoreCase(request.name()).isPresent());
         ProductCategory value = new ProductCategory();
@@ -114,6 +121,7 @@ public class AdminConfigurationController {
     }
 
     @PutMapping("/categories/{id}")
+    @PreAuthorize("hasAuthority('settings.categories.update')")
     public CatalogOptionDTO updateCategory(@PathVariable Long id, @Valid @RequestBody CatalogValueRequestDTO request) {
         ProductCategory value = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoría no encontrada"));
@@ -128,6 +136,7 @@ public class AdminConfigurationController {
     }
 
     @DeleteMapping("/categories/{id}")
+    @PreAuthorize("hasAuthority('settings.categories.delete')")
     public void deleteCategory(@PathVariable Long id) {
         ProductCategory value = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoría no encontrada"));
@@ -138,11 +147,13 @@ public class AdminConfigurationController {
     }
 
     @GetMapping("/product-statuses")
+    @PreAuthorize("hasAuthority('settings.product-statuses.view')")
     public List<CatalogOptionDTO> productStatuses() {
         return statusRepository.findAll().stream().map(value -> new CatalogOptionDTO(value.getId(), value.getName(), null)).toList();
     }
 
     @PostMapping("/product-statuses")
+    @PreAuthorize("hasAuthority('settings.product-statuses.create')")
     public CatalogOptionDTO createProductStatus(@Valid @RequestBody CatalogValueRequestDTO request) {
         ensureUniqueName(statusRepository.findByNameIgnoreCase(request.name()).isPresent());
         ProductStatus value = new ProductStatus();
@@ -151,6 +162,7 @@ public class AdminConfigurationController {
     }
 
     @PutMapping("/product-statuses/{id}")
+    @PreAuthorize("hasAuthority('settings.product-statuses.update')")
     public CatalogOptionDTO updateProductStatus(@PathVariable Long id, @Valid @RequestBody CatalogValueRequestDTO request) {
         ProductStatus value = statusRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Estado no encontrado"));
@@ -165,6 +177,7 @@ public class AdminConfigurationController {
     }
 
     @DeleteMapping("/product-statuses/{id}")
+    @PreAuthorize("hasAuthority('settings.product-statuses.delete')")
     public void deleteProductStatus(@PathVariable Long id) {
         ProductStatus value = statusRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Estado no encontrado"));
@@ -175,11 +188,13 @@ public class AdminConfigurationController {
     }
 
     @GetMapping("/cylinder-types")
+    @PreAuthorize("hasAuthority('settings.cylinder-types.view')")
     public List<CatalogOptionDTO> cylinderTypes() {
         return cylinderTypeRepository.findAll().stream().map(this::cylinderOption).toList();
     }
 
     @PostMapping("/cylinder-types")
+    @PreAuthorize("hasAuthority('settings.cylinder-types.create')")
     public CatalogOptionDTO createCylinderType(@Valid @RequestBody CylinderTypeRequestDTO request) {
         ensureUniqueName(cylinderTypeRepository.findByNameIgnoreCase(request.name()).isPresent());
         validateFraction(request.fraction());
@@ -190,6 +205,7 @@ public class AdminConfigurationController {
     }
 
     @PutMapping("/cylinder-types/{id}")
+    @PreAuthorize("hasAuthority('settings.cylinder-types.update')")
     public CatalogOptionDTO updateCylinderType(@PathVariable Long id, @Valid @RequestBody CylinderTypeRequestDTO request) {
         CylinderType value = cylinderTypeRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tipo de cilindro no encontrado"));
@@ -202,6 +218,7 @@ public class AdminConfigurationController {
     }
 
     @DeleteMapping("/cylinder-types/{id}")
+    @PreAuthorize("hasAuthority('settings.cylinder-types.delete')")
     public void deleteCylinderType(@PathVariable Long id) {
         CylinderType value = cylinderTypeRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tipo de cilindro no encontrado"));
@@ -209,6 +226,7 @@ public class AdminConfigurationController {
     }
 
     @GetMapping("/inventory-thresholds/products")
+    @PreAuthorize("hasAuthority('settings.thresholds.view')")
     public List<InventoryThresholdDTO> productThresholds() {
         return productRepository.findAllByOrderByNameAsc().stream()
                 .map(product -> new InventoryThresholdDTO(product.getId(), product.getName(),
@@ -217,6 +235,7 @@ public class AdminConfigurationController {
     }
 
     @PutMapping("/inventory-thresholds/products/{id}")
+    @PreAuthorize("hasAuthority('settings.thresholds.update')")
     public InventoryThresholdDTO updateProductThreshold(
             @PathVariable Long id, @Valid @RequestBody ThresholdUpdateDTO request) {
         Product product = productRepository.findById(id)
@@ -231,6 +250,7 @@ public class AdminConfigurationController {
     }
 
     @GetMapping("/inventory-thresholds/cylinders")
+    @PreAuthorize("hasAuthority('settings.thresholds.view')")
     public List<InventoryThresholdDTO> cylinderThresholds() {
         return cylinderRepository.findAllByOrderByFlavorAsc().stream()
                 .map(cylinder -> new InventoryThresholdDTO(cylinder.getId(), cylinder.getFlavor(),
@@ -239,6 +259,7 @@ public class AdminConfigurationController {
     }
 
     @PutMapping("/inventory-thresholds/cylinders/{id}")
+    @PreAuthorize("hasAuthority('settings.thresholds.update')")
     public InventoryThresholdDTO updateCylinderThreshold(
             @PathVariable Long id, @Valid @RequestBody ThresholdUpdateDTO request) {
         Cylinder cylinder = cylinderRepository.findById(id)
@@ -253,6 +274,7 @@ public class AdminConfigurationController {
     }
 
     @GetMapping("/product-extras")
+    @PreAuthorize("hasAuthority('settings.product-extras.view')")
     public List<ProductExtraDTO> productExtras() {
         return productExtraRepository.findAllByOrderByIceCreamProduct_NameAscExtraProduct_NameAscIdAsc()
                 .stream()
@@ -261,6 +283,7 @@ public class AdminConfigurationController {
     }
 
     @PostMapping("/product-extras")
+    @PreAuthorize("hasAuthority('settings.product-extras.create')")
     public ProductExtraDTO createProductExtra(@Valid @RequestBody ProductExtraRequestDTO request) {
         Product iceCream = productRepository.findById(request.iceCreamProductId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Helado no encontrado"));
@@ -275,6 +298,7 @@ public class AdminConfigurationController {
     }
 
     @PutMapping("/product-extras/{id}")
+    @PreAuthorize("hasAuthority('settings.product-extras.update')")
     public ProductExtraDTO updateProductExtra(
             @PathVariable Long id, @Valid @RequestBody ProductExtraRequestDTO request) {
         ProductExtra value = productExtraRepository.findById(id)
@@ -291,6 +315,7 @@ public class AdminConfigurationController {
     }
 
     @DeleteMapping("/product-extras/{id}")
+    @PreAuthorize("hasAuthority('settings.product-extras.delete')")
     public void deleteProductExtra(@PathVariable Long id) {
         ProductExtra value = productExtraRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Configuración de producto extra no encontrada"));

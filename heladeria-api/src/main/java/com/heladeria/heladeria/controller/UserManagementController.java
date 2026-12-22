@@ -1,18 +1,28 @@
 package com.heladeria.heladeria.controller;
 
+import com.heladeria.heladeria.dto.RoleSummaryDTO;
 import com.heladeria.heladeria.dto.UserManagementRequestDTO;
 import com.heladeria.heladeria.dto.UserResponseDTO;
+import com.heladeria.heladeria.model.AccessRole;
 import com.heladeria.heladeria.model.Branch;
-import com.heladeria.heladeria.model.Role;
 import com.heladeria.heladeria.model.User;
+import com.heladeria.heladeria.repository.AccessRoleRepository;
 import com.heladeria.heladeria.repository.BranchRepository;
 import com.heladeria.heladeria.repository.UserRepository;
+import com.heladeria.heladeria.security.UserAccessService;
 import jakarta.validation.Valid;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,67 +33,85 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.dao.DataIntegrityViolationException;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserManagementController {
     private final UserRepository userRepository;
     private final BranchRepository branchRepository;
+    private final AccessRoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final UserAccessService accessService;
 
     public UserManagementController(
             UserRepository userRepository,
             BranchRepository branchRepository,
-            PasswordEncoder passwordEncoder) {
+            AccessRoleRepository roleRepository,
+            PasswordEncoder passwordEncoder,
+            UserAccessService accessService) {
         this.userRepository = userRepository;
         this.branchRepository = branchRepository;
+        this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.accessService = accessService;
     }
 
     @GetMapping
+    @PreAuthorize("hasAuthority('users.view')")
     public List<UserResponseDTO> listUsers(Authentication authentication) {
-        User actor = getActor(authentication);
-        List<User> users = isGlobalAdmin(actor)
-                ? userRepository.findAll()
-            : userRepository.findByBranch_IdAndRole(requireActorBranch(actor).getId(), Role.EMPLOYEE);
+        User actor = accessService.actor(authentication);
+        List<User> users;
+        if (accessService.hasAllBranches(actor)) {
+            users = userRepository.findAll();
+        } else {
+            users = userRepository.findByBranch_Id(requireActorBranch(actor).getId()).stream()
+                    .filter(user -> isManageableBy(actor, user))
+                    .toList();
+        }
         return users.stream().map(this::toResponse).toList();
     }
 
     @GetMapping("/roles")
-    public List<Role> listAssignableRoles(Authentication authentication) {
-        User actor = getActor(authentication);
-        return isGlobalAdmin(actor) ? Arrays.asList(Role.values()) : List.of(Role.EMPLOYEE);
+    @PreAuthorize("hasAnyAuthority('users.view','users.create','users.update')")
+    public List<RoleSummaryDTO> listAssignableRoles(Authentication authentication) {
+        User actor = accessService.actor(authentication);
+        Set<String> actorPermissions = accessService.permissions(actor);
+        boolean allBranches = accessService.hasAllBranches(actor);
+        return roleRepository.findAllByOrderByNameAsc().stream()
+                .filter(role -> allBranches || isRoleAssignableBy(role, actorPermissions))
+                .map(this::toRoleSummary)
+                .toList();
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('users.create')")
     public UserResponseDTO createUser(
             @Valid @RequestBody UserManagementRequestDTO request,
             Authentication authentication) {
-        User actor = getActor(authentication);
+        User actor = accessService.actor(authentication);
         if (request.password() == null || request.password().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contraseña es obligatoria");
         }
         if (userRepository.existsByUsername(request.username())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El nombre de usuario ya existe");
         }
-        if (!isGlobalAdmin(actor) && Boolean.TRUE.equals(request.canViewInventory())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo ADMIN_GLOBAL puede habilitar acceso de lectura de inventarios");
-        }
 
-        Role role = parseRole(request.role());
+        Set<AccessRole> roles = resolveRoles(request);
+        ensureAssignableRoles(actor, roles);
+
         User user = new User();
-        applyRequest(user, request, role, resolveBranch(actor, role, request.branchId()), actor, true);
+        applyRequest(user, request, roles, resolveBranch(actor, roles, request.branchId()));
         user.setPassword(passwordEncoder.encode(request.password()));
         return toResponse(userRepository.save(user));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('users.update')")
     public UserResponseDTO updateUser(
             @PathVariable Long id,
             @Valid @RequestBody UserManagementRequestDTO request,
             Authentication authentication) {
-        User actor = getActor(authentication);
+        User actor = accessService.actor(authentication);
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
         ensureManageable(actor, user);
@@ -94,16 +122,14 @@ public class UserManagementController {
             }
         });
 
-        Role role = parseRole(request.role());
-        if (user.getIdUser().equals(actor.getIdUser()) && role != user.getRole()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "No puedes cambiar tu propio rol");
+        Set<AccessRole> roles = resolveRoles(request);
+        ensureAssignableRoles(actor, roles);
+
+        if (user.getIdUser().equals(actor.getIdUser()) && !sameRoles(user.getRoles(), roles)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No puedes cambiar tus propios roles");
         }
-        ensureAssignableRole(actor, role);
-        if (!isGlobalAdmin(actor) && Boolean.TRUE.equals(request.canViewInventory())
-            && !user.isCanViewInventory()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo ADMIN_GLOBAL puede habilitar acceso de lectura de inventarios");
-        }
-        applyRequest(user, request, role, resolveBranch(actor, role, request.branchId()), actor, false);
+
+        applyRequest(user, request, roles, resolveBranch(actor, roles, request.branchId()));
         if (request.password() != null && !request.password().isBlank()) {
             user.setPassword(passwordEncoder.encode(request.password()));
         }
@@ -111,8 +137,9 @@ public class UserManagementController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('users.delete')")
     public void deleteUser(@PathVariable Long id, Authentication authentication) {
-        User actor = getActor(authentication);
+        User actor = accessService.actor(authentication);
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
         if (user.getIdUser().equals(actor.getIdUser())) {
@@ -130,16 +157,6 @@ public class UserManagementController {
         }
     }
 
-    private User getActor(Authentication authentication) {
-        UserDetails principal = (UserDetails) authentication.getPrincipal();
-        return userRepository.findByUsername(principal.getUsername())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-    }
-
-    private boolean isGlobalAdmin(User user) {
-        return user.getRole() == Role.ADMIN_GLOBAL;
-    }
-
     private Branch requireActorBranch(User actor) {
         if (actor.getBranch() == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "El usuario administrador no tiene sucursal asignada");
@@ -147,44 +164,88 @@ public class UserManagementController {
         return actor.getBranch();
     }
 
+    private boolean isRoleAssignableBy(AccessRole role, Set<String> actorPermissions) {
+        if (role.isAllBranches()) return false;
+        if (role.getPermissions() == null) return true;
+        return role.getPermissions().stream().allMatch(permission -> actorPermissions.contains(permission.getCode()));
+    }
+
     private void ensureManageable(User actor, User target) {
-        if (isGlobalAdmin(actor)) return;
+        if (accessService.hasAllBranches(actor)) return;
         Branch branch = requireActorBranch(actor);
-        if (target.getRole() != Role.EMPLOYEE || target.getBranch() == null
+        if (!isManageableBy(actor, target)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Solo puedes administrar usuarios de tu sucursal con roles que puedas asignar");
+        }
+    }
+
+    private boolean isManageableBy(User actor, User target) {
+        if (accessService.hasAllBranches(actor)) return true;
+        Branch branch = actor.getBranch();
+        if (branch == null || target.getBranch() == null
                 || !target.getBranch().getId().equals(branch.getId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo puedes administrar empleados de tu sucursal");
+            return false;
+        }
+        if (target.getRoles() == null || target.getRoles().isEmpty()) return false;
+        Set<String> actorPermissions = accessService.permissions(actor);
+        return target.getRoles().stream()
+                .filter(role -> role != null)
+                .allMatch(role -> isRoleAssignableBy(role, actorPermissions));
+    }
+
+    private void ensureAssignableRoles(User actor, Set<AccessRole> roles) {
+        if (accessService.hasAllBranches(actor)) return;
+        Set<String> actorPermissions = accessService.permissions(actor);
+        for (AccessRole role : roles) {
+            if (role.isAllBranches() || !isRoleAssignableBy(role, actorPermissions)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "No puedes asignar un rol con permisos que no posees o con alcance global");
+            }
         }
     }
 
-    private void ensureAssignableRole(User actor, Role role) {
-        if (!isGlobalAdmin(actor) && role != Role.EMPLOYEE) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo ADMIN_GLOBAL puede asignar roles administrativos");
+    private Set<AccessRole> resolveRoles(UserManagementRequestDTO request) {
+        Map<Long, AccessRole> selected = new LinkedHashMap<>();
+        if (request.roleIds() != null && !request.roleIds().isEmpty()) {
+            for (Long roleId : request.roleIds()) {
+                if (roleId == null) continue;
+                AccessRole role = roleRepository.findById(roleId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rol no encontrado"));
+                selected.put(role.getId(), role);
+            }
+        } else if (request.role() != null && !request.role().isBlank()) {
+            AccessRole role = roleRepository.findByCodeIgnoreCase(request.role().trim())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rol no válido"));
+            selected.put(role.getId(), role);
         }
+        if (selected.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona al menos un rol");
+        }
+        return new HashSet<>(selected.values());
     }
 
-    private Role parseRole(String roleName) {
-        try {
-            return Role.valueOf(roleName);
-        } catch (IllegalArgumentException | NullPointerException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rol no válido");
-        }
-    }
-
-    private Branch resolveBranch(User actor, Role role, Long requestedBranchId) {
-        if (!isGlobalAdmin(actor)) {
-            ensureAssignableRole(actor, role);
+    private Branch resolveBranch(User actor, Set<AccessRole> roles, Long requestedBranchId) {
+        if (!accessService.hasAllBranches(actor)) {
             return requireActorBranch(actor);
         }
-        if (role == Role.ADMIN_GLOBAL && requestedBranchId == null) return null;
+        boolean includesGlobalRole = roles.stream().anyMatch(AccessRole::isAllBranches);
         if (requestedBranchId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona una sucursal para este rol");
+            if (includesGlobalRole) return null;
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona una sucursal para este usuario");
         }
         return branchRepository.findById(requestedBranchId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Sucursal no encontrada"));
     }
 
-    private void applyRequest(User user, UserManagementRequestDTO request, Role role, Branch branch,
-                              User actor, boolean creating) {
+    private boolean sameRoles(Set<AccessRole> current, Set<AccessRole> next) {
+        Set<Long> currentIds = current == null ? Set.of()
+                : current.stream().filter(role -> role != null).map(AccessRole::getId).collect(Collectors.toSet());
+        Set<Long> nextIds = next.stream().map(AccessRole::getId).collect(Collectors.toSet());
+        return currentIds.equals(nextIds);
+    }
+
+    private void applyRequest(User user, UserManagementRequestDTO request, Set<AccessRole> roles, Branch branch) {
         user.setFirstName(request.firstName().trim());
         user.setLastName(request.lastName().trim());
         user.setDui(request.dui());
@@ -193,22 +254,38 @@ public class UserManagementController {
         user.setSalary(request.salary());
         user.setWorkDays(request.workDays());
         user.setUsername(request.username().trim());
-        user.setRole(role);
+        user.setRoles(new HashSet<>(roles));
         user.setBranch(branch);
-        if (role != Role.EMPLOYEE) {
-            user.setCanViewInventory(false);
-        } else if (isGlobalAdmin(actor)) {
-            user.setCanViewInventory(Boolean.TRUE.equals(request.canViewInventory()));
-        } else if (creating) {
-            user.setCanViewInventory(false);
-        }
+        user.setCanViewInventory(false);
+    }
+
+    private List<AccessRole> sortedRoles(User user) {
+        if (user.getRoles() == null) return List.of();
+        return user.getRoles().stream()
+                .filter(role -> role != null)
+                .sorted(Comparator.comparing(AccessRole::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private RoleSummaryDTO toRoleSummary(AccessRole role) {
+        return new RoleSummaryDTO(
+                role.getId(), role.getCode(), role.getName(), role.getDescription(),
+                role.isAllBranches(), role.isSystemRole());
     }
 
     private UserResponseDTO toResponse(User user) {
+        List<AccessRole> roles = sortedRoles(user);
+        List<RoleSummaryDTO> roleSummaries = roles.stream().map(this::toRoleSummary).toList();
+        List<String> permissions = new ArrayList<>(accessService.permissions(user));
+        String primaryRole = roles.stream().filter(AccessRole::isAllBranches).findFirst()
+                .or(() -> roles.stream().findFirst())
+                .map(AccessRole::getCode)
+                .orElse(null);
         return new UserResponseDTO(
                 user.getIdUser(), user.getFirstName(), user.getLastName(), user.getDui(),
                 user.getPhone(), user.getAddress(), user.getSalary(), user.getWorkDays(),
-                user.getUsername(), user.getRole().name(),
+                user.getUsername(), primaryRole, roleSummaries, permissions,
+                accessService.hasAllBranches(user),
                 user.getBranch() == null ? null : user.getBranch().getId(),
                 user.getBranch() == null ? null : user.getBranch().getName(),
                 user.isCanViewInventory());

@@ -4,6 +4,7 @@ import AuditLogButton from '../component/AuditLogButton';
 import PaginatedTable from '../component/PaginatedTable';
 import ProductExtrasSettings from '../component/ProductExtrasSettings';
 import { showAlert } from '../component/DialogHost';
+import { useAuth } from '../context/AuthContext';
 import { matchesText } from '../utils/tableFilters';
 import {
   branchAdminService,
@@ -31,6 +32,16 @@ const services = {
   categories: categoryAdminService,
   productStatuses: productStatusAdminService,
   cylinderTypes: cylinderTypeAdminService
+};
+
+const sectionPermissions = {
+  branches: 'settings.branches',
+  categories: 'settings.categories',
+  productStatuses: 'settings.product-statuses',
+  cylinderTypes: 'settings.cylinder-types',
+  productExtras: 'settings.product-extras',
+  productThresholds: 'settings.thresholds',
+  cylinderThresholds: 'settings.thresholds'
 };
 
 const blankEntry = { name: '', location: '', phone: '', fraction: '' };
@@ -86,7 +97,12 @@ const tableSortConfigs = {
 };
 
 export default function AdminSettings() {
-  const [activeSection, setActiveSection] = useState('branches');
+  const { hasPermission } = useAuth();
+  const allowedSections = sections.filter((section) =>
+    hasPermission(`${sectionPermissions[section.id]}.view`)
+  );
+  const allowedSectionIds = allowedSections.map((section) => section.id).join(',');
+  const [activeSection, setActiveSection] = useState(() => allowedSections[0]?.id || '');
   const [data, setData] = useState({
     branches: [], categories: [], productStatuses: [], cylinderTypes: [],
     productThresholds: [], cylinderThresholds: []
@@ -99,6 +115,12 @@ export default function AdminSettings() {
   const [success, setSuccess] = useState('');
   const [thresholdValues, setThresholdValues] = useState({});
   const [filters, setFilters] = useState({ name: '' });
+
+  const activePrefix = sectionPermissions[activeSection] || '';
+  const canCreate = Boolean(activePrefix) && hasPermission(`${activePrefix}.create`);
+  const canUpdate = Boolean(activePrefix) && hasPermission(`${activePrefix}.update`);
+  const canDelete = Boolean(activePrefix) && hasPermission(`${activePrefix}.delete`);
+  const canUpdateThresholds = hasPermission('settings.thresholds.update');
 
   const isThresholdSectionFor = (section) => ['productThresholds', 'cylinderThresholds'].includes(section);
   const loadThresholds = async (section) => section === 'productThresholds'
@@ -119,13 +141,22 @@ export default function AdminSettings() {
     }
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!activeSection) {
+      setIsLoading(false);
+      return;
+    }
+    if (allowedSections.length > 0 && !allowedSections.some((section) => section.id === activeSection)) {
+      selectSection(allowedSections[0].id);
+      return;
+    }
     if (activeSection === 'productExtras') {
       setIsLoading(false);
       return;
     }
     loadSection(activeSection);
-  }, [activeSection]);
+  }, [activeSection, allowedSectionIds]);
 
   const selectSection = (section) => {
     setActiveSection(section);
@@ -248,7 +279,7 @@ export default function AdminSettings() {
       </header>
 
       <div role="tablist" className="tabs tabs-bordered mb-6 flex-wrap">
-        {sections.map((section) => (
+        {allowedSections.map((section) => (
           <button
             key={section.id}
             role="tab"
@@ -264,7 +295,9 @@ export default function AdminSettings() {
       {error && <div className="alert alert-error mb-4" role="alert">{error}</div>}
       {success && <div className="alert alert-success mb-4" role="status">{success}</div>}
 
-      {activeSection === 'productExtras' ? (
+      {allowedSections.length === 0 ? (
+        <p className="py-10 text-center text-base-content/65">No tienes secciones de configuración asignadas.</p>
+      ) : activeSection === 'productExtras' ? (
         <ProductExtrasSettings />
       ) : (
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -327,6 +360,7 @@ export default function AdminSettings() {
                           min="0"
                           max={activeSection === 'cylinderThresholds' ? '100' : undefined}
                           step={activeSection === 'productThresholds' ? '1' : '0.1'}
+                          disabled={!canUpdateThresholds}
                           value={thresholdValues[item.id] ?? item.threshold}
                           onChange={(event) => setThresholdValues({ ...thresholdValues, [item.id]: event.target.value })}
                         />
@@ -337,33 +371,39 @@ export default function AdminSettings() {
                   <td>
                     <div className="flex flex-col justify-center gap-2 sm:flex-row">
                       {isThresholdSection ? (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => saveThreshold(item)}
-                        >
-                          Guardar
-                        </button>
+                        canUpdateThresholds && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => saveThreshold(item)}
+                          >
+                            Guardar
+                          </button>
+                        )
                       ) : (
                         <>
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-warning btn-sm"
-                            title="Editar"
-                            aria-label="Editar"
-                            onClick={() => beginEdit(item)}
-                          >
-                            <EditIcon className="h-5 w-5" />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-error btn-sm"
-                            title="Eliminar"
-                            aria-label="Eliminar"
-                            onClick={() => removeEntry(item)}
-                          >
-                            <DeleteIcon className="h-5 w-5" />
-                          </button>
+                          {canUpdate && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-warning btn-sm"
+                              title="Editar"
+                              aria-label="Editar"
+                              onClick={() => beginEdit(item)}
+                            >
+                              <EditIcon className="h-5 w-5" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-error btn-sm"
+                              title="Eliminar"
+                              aria-label="Eliminar"
+                              onClick={() => removeEntry(item)}
+                            >
+                              <DeleteIcon className="h-5 w-5" />
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
@@ -407,6 +447,7 @@ export default function AdminSettings() {
                         min="0"
                         max={activeSection === 'cylinderThresholds' ? '100' : undefined}
                         step={activeSection === 'productThresholds' ? '1' : '0.1'}
+                        disabled={!canUpdateThresholds}
                         value={thresholdValues[item.id] ?? item.threshold}
                         onChange={(event) => setThresholdValues({ ...thresholdValues, [item.id]: event.target.value })}
                       />
@@ -421,33 +462,39 @@ export default function AdminSettings() {
                       targetLabel={item.name}
                     />
                     {isThresholdSection ? (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => saveThreshold(item)}
-                      >
-                        Guardar
-                      </button>
+                      canUpdateThresholds && (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => saveThreshold(item)}
+                        >
+                          Guardar
+                        </button>
+                      )
                     ) : (
                       <>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-warning btn-sm"
-                          title="Editar"
-                          aria-label="Editar"
-                          onClick={() => beginEdit(item)}
-                        >
-                          <EditIcon className="h-5 w-5" />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-error btn-sm"
-                          title="Eliminar"
-                          aria-label="Eliminar"
-                          onClick={() => removeEntry(item)}
-                        >
-                          <DeleteIcon className="h-5 w-5" />
-                        </button>
+                        {canUpdate && (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-warning btn-sm"
+                            title="Editar"
+                            aria-label="Editar"
+                            onClick={() => beginEdit(item)}
+                          >
+                            <EditIcon className="h-5 w-5" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-error btn-sm"
+                            title="Eliminar"
+                            aria-label="Eliminar"
+                            onClick={() => removeEntry(item)}
+                          >
+                            <DeleteIcon className="h-5 w-5" />
+                          </button>
+                        )}
                       </>
                     )}
                   </div>
@@ -457,7 +504,7 @@ export default function AdminSettings() {
           )}
         </section>
 
-        {!isThresholdSection && <form className="h-fit border-l border-base-300 pl-0 lg:pl-6" onSubmit={saveEntry}>
+        {!isThresholdSection && (editingId ? canUpdate : canCreate) && <form className="h-fit border-l border-base-300 pl-0 lg:pl-6" onSubmit={saveEntry}>
           <h2 className="text-lg font-semibold">{editingId ? 'Editar registro' : 'Agregar registro'}</h2>
           <label className="form-control mt-4">
             <span className="label-text mb-1">Nombre</span>
