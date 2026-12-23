@@ -214,14 +214,18 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggle
           to="/"
           onClick={onCloseMobile}
           className="flex min-w-0 items-center gap-3 rounded-lg p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-          title="Heladería"
+          title="SinRival Planes de Renderos"
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-base font-bold text-white shadow-sm">
-            H
-          </span>
+          <img
+            src={`${process.env.PUBLIC_URL}/logo.jpeg`}
+            alt="Logo"
+            className="h-11 w-11 shrink-0 rounded-xl object-cover shadow-sm"
+          />
+
+
           {!compact && (
             <span className="truncate text-lg font-bold tracking-tight text-base-content">
-              Heladería
+              El Sin Rival
             </span>
           )}
         </Link>

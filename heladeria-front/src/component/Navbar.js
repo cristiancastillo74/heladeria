@@ -62,7 +62,7 @@ export default function Navbar() {
           onClick={closeMenu}
           className="btn btn-ghost normal-case text-xl"
         >
-          Heladería
+          Sin Rival Planes de Renderos
         </Link>
       </div>
 

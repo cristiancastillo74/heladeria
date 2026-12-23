@@ -36,7 +36,7 @@ export default function Login() {
         <div className="login-brand">
           <span className="login-brand-mark" aria-hidden="true">H</span>
           <div>
-            <p className="login-eyebrow">HELADERÍA</p>
+            <p className="login-eyebrow">El Sin Rival Planes de Renderos</p>
             <h1>Bienvenido</h1>
             <p className="login-brand-note">Sabor de casa, todos los días.</p>
           </div>
