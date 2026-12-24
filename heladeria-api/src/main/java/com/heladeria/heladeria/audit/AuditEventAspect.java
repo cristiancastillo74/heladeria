@@ -1,5 +1,8 @@
 package com.heladeria.heladeria.audit;
 
+import com.heladeria.heladeria.audit.AuditDetailService;
+import com.heladeria.heladeria.audit.AuditDetailService.AuditContext;
+import com.heladeria.heladeria.audit.AuditDetailService.AuditEntry;
 import com.heladeria.heladeria.service.AuditEventService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.lang.reflect.Method;
@@ -28,9 +31,11 @@ public class AuditEventAspect {
     private static final Logger logger = LoggerFactory.getLogger(AuditEventAspect.class);
     private static final Pattern ID_SEGMENT = Pattern.compile("(?:^|/)(\\d+)(?:/|$)");
     private final AuditEventService auditEventService;
+    private final AuditDetailService auditDetailService;
 
-    public AuditEventAspect(AuditEventService auditEventService) {
+    public AuditEventAspect(AuditEventService auditEventService, AuditDetailService auditDetailService) {
         this.auditEventService = auditEventService;
+        this.auditDetailService = auditDetailService;
     }
 
     @Around("@annotation(org.springframework.web.bind.annotation.PostMapping) || "
@@ -38,16 +43,36 @@ public class AuditEventAspect {
             + "@annotation(org.springframework.web.bind.annotation.PatchMapping) || "
             + "@annotation(org.springframework.web.bind.annotation.DeleteMapping)")
     public Object auditSuccessfulMutation(ProceedingJoinPoint joinPoint) throws Throwable {
+        AuditContext preContext = null;
+        try {
+            preContext = captureContext(joinPoint);
+        } catch (RuntimeException exception) {
+            logger.error("No se pudo capturar el estado previo de auditoría", exception);
+        }
         Object result = joinPoint.proceed();
         try {
-            recordMutation(joinPoint, result);
+            recordMutation(joinPoint, result, preContext);
         } catch (RuntimeException exception) {
             logger.error("No se pudo guardar evento de auditoría", exception);
         }
         return result;
     }
 
-    private void recordMutation(ProceedingJoinPoint joinPoint, Object result) {
+    private AuditContext captureContext(ProceedingJoinPoint joinPoint) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getName())) return null;
+        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attributes == null) return null;
+        HttpServletRequest request = attributes.getRequest();
+        Method method = ((MethodSignature) joinPoint.getSignature()).getMethod();
+        String controllerName = method.getDeclaringClass().getSimpleName();
+        String routeKey = normalizedPath(request.getRequestURI()).replace("/", "-").replaceFirst("^-", "");
+        return auditDetailService.capture(controllerName, routeKey, request,
+                joinPoint.getArgs(), authentication.getName());
+    }
+
+    private void recordMutation(ProceedingJoinPoint joinPoint, Object result, AuditContext preContext) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()
                 || "anonymousUser".equals(authentication.getName())) return;
@@ -56,21 +81,28 @@ public class AuditEventAspect {
         if (attributes == null) return;
         HttpServletRequest request = attributes.getRequest();
         Method method = ((MethodSignature) joinPoint.getSignature()).getMethod();
+        String controllerName = method.getDeclaringClass().getSimpleName();
         String routeKey = normalizedPath(request.getRequestURI()).replace("/", "-").replaceFirst("^-", "");
-        String targetType = method.getDeclaringClass().getSimpleName() + ":" + routeKey;
+        String targetType = controllerName + ":" + routeKey;
         String targetId = objectId(unwrap(result));
         if (targetId == null) targetId = pathId(request.getRequestURI());
         if (targetId == null) targetId = findArgumentId(joinPoint.getArgs());
         if (targetId == null) targetId = "collection";
 
         String verb = methodVerb(method, joinPoint.getArgs());
-        String operation = verb + " " + moduleName(method.getDeclaringClass().getSimpleName());
+        String operation = verb + " " + moduleName(controllerName);
+        AuditEntry auditEntry = auditDetailService.describe(preContext, routeKey, request,
+                joinPoint.getArgs(), result);
+        if (auditEntry != null && auditEntry.operation() != null) {
+            operation = auditEntry.operation();
+        }
+        String details = auditEntry == null ? null : auditEntry.details();
         String endpoint = request.getMethod() + " " + request.getRequestURI();
         Long branchId = requestBranchId(request);
         if (branchId == null) branchId = findBranchId(joinPoint.getArgs());
         if (branchId == null) branchId = findBranchId(new Object[] {unwrap(result)});
         auditEventService.record(targetType, targetId, operation, endpoint,
-                authentication.getName(), branchId);
+                authentication.getName(), branchId, details);
     }
 
     private Object unwrap(Object value) {

@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { showAlert } from '../component/DialogHost';
 import { useAuth } from '../context/AuthContext';
+import { useBranding } from '../context/BrandingContext';
+import { brandImageSource, DEFAULT_LOGO_URL } from '../utils/branding';
 import './Login.css';
 
 export default function Login() {
   const { login } = useAuth();
+  const { branding } = useBranding();
   const location = useLocation();
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
@@ -30,33 +34,39 @@ export default function Login() {
     }
   };
 
+  const handleForgotPassword = () => {
+    showAlert({
+      title: 'Recuperar contraseña',
+      message: 'Para recuperar tu contraseña, contacta al administrador del sistema.',
+      variant: 'info',
+      acceptLabel: 'Entendido'
+    });
+  };
+
   return (
     <main className="login-page">
-      <section className="login-shell" aria-label="Inicio de sesión">
-        <div className="login-brand">
-          <span className="login-brand-mark" aria-hidden="true">H</span>
-          <div>
-            <p className="login-eyebrow">El Sin Rival Planes de Renderos</p>
-            <h1>Bienvenido</h1>
-            <p className="login-brand-note">Sabor de casa, todos los días.</p>
-          </div>
-          <span className="login-brand-rule" aria-hidden="true" />
-          <p className="login-brand-footer">Acceso al sistema</p>
-        </div>
-
-        <div className="login-form-panel">
-          <div className="login-form-heading">
-            <p className="login-eyebrow">INICIAR SESIÓN</p>
-            <h2>Entra a tu cuenta</h2>
+      <div className="login-card-wrap">
+        <section className="login-card" aria-label="Inicio de sesión">
+          <div className="login-avatar">
+            <img
+              src={brandImageSource(branding.sidebarIcon, DEFAULT_LOGO_URL)}
+              alt={`Logo de ${branding.systemName || 'El Sin Rival'}`}
+            />
           </div>
 
-          <form onSubmit={handleSubmit} className="login-form">
+          <header className="login-header">
+            <p className="login-brand-name">{branding.systemName}</p>
+            <h1>Iniciar sesión</h1>
+          </header>
+
+          <form onSubmit={handleSubmit} className="login-form" noValidate={false}>
             <label htmlFor="username">Usuario</label>
             <input
               id="username"
               name="username"
               type="text"
               autoComplete="username"
+              placeholder="Ingresa tu usuario"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               required
@@ -69,6 +79,7 @@ export default function Login() {
               name="password"
               type="password"
               autoComplete="current-password"
+              placeholder="Ingresa tu contraseña"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               required
@@ -76,12 +87,16 @@ export default function Login() {
 
             {error && <p className="login-error" role="alert">{error}</p>}
 
-            <button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Ingresando...' : 'Ingresar'}
+            <button type="submit" className="login-submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Ingresando...' : 'Entrar'}
+            </button>
+
+            <button type="button" className="login-forgot" onClick={handleForgotPassword}>
+              ¿Olvidaste tu contraseña?
             </button>
           </form>
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
   );
 }

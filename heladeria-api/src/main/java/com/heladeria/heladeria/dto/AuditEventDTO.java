@@ -8,5 +8,6 @@ public record AuditEventDTO(
         String endpoint,
         String actorUsername,
         String actorName,
+        String details,
         LocalDateTime createdAt
 ) {}

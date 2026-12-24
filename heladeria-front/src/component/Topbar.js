@@ -141,7 +141,7 @@ export default function Topbar({
             aria-haspopup="menu"
             onClick={() => setAccountMenuOpen((open) => !open)}
           >
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-blue-600 text-xs font-bold text-white">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-xs font-bold text-primary-content">
               {initials}
             </span>
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="hidden h-4 w-4 text-base-content/55 sm:block" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

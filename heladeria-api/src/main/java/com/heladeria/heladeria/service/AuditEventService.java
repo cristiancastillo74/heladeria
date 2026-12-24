@@ -31,7 +31,7 @@ public class AuditEventService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String targetType, String targetId, String operation, String endpoint,
-                      String username, Long branchId) {
+                      String username, Long branchId, String details) {
         User actor = userRepository.findByUsername(username).orElse(null);
         AuditEvent event = new AuditEvent();
         event.setTargetType(targetType);
@@ -43,6 +43,7 @@ public class AuditEventService {
                 : ((actor.getFirstName() == null ? "" : actor.getFirstName()) + " "
                 + (actor.getLastName() == null ? "" : actor.getLastName())).trim();
         event.setActorName(actorName == null || actorName.isBlank() ? username : actorName);
+        event.setDetails(details == null || details.isBlank() ? null : details);
         event.setBranchId(branchId == null && actor != null && actor.getBranch() != null
                 ? actor.getBranch().getId()
                 : branchId);
@@ -66,7 +67,8 @@ public class AuditEventService {
                         || actor.getBranch().getId().equals(event.getBranchId()))))
                 .map(event -> new AuditEventDTO(
                         event.getId(), event.getOperation(), event.getEndpoint(),
-                        event.getActorUsername(), event.getActorName(), event.getCreatedAt()))
+                        event.getActorUsername(), event.getActorName(), event.getDetails(),
+                        event.getCreatedAt()))
                 .toList();
     }
 }

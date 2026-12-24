@@ -161,7 +161,7 @@ const PaginatedTable = ({
 
       <div className={mobileRender ? 'hidden overflow-x-auto md:block' : 'overflow-x-auto'}>
       <table className={tableClassName}>
-        <thead className="bg-blue-400 text-white">
+        <thead className="bg-primary text-primary-content">
           <tr className="text-center">
             {columns.map((col, idx) => {
               const config = sortConfig.find(item => item.label === col);

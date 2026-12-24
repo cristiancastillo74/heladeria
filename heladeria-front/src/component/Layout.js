@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
+import { useBranding } from '../context/BrandingContext';
 
 const THEME_KEY = 'heladeria:theme';
 const APP_VERSION = process.env.REACT_APP_VERSION || '1.0.0';
 
 export default function Layout() {
   const { pathname } = useLocation();
+  const { branding } = useBranding();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [theme, setTheme] = useState(() => (
@@ -62,7 +64,7 @@ export default function Layout() {
 
         <footer className="border-t border-base-300 bg-base-100 px-4 py-3 text-center text-xs text-base-content/55 sm:px-6">
           <div className="mx-auto flex max-w-[1600px] flex-col items-center justify-between gap-1 sm:flex-row">
-            <span>© {new Date().getFullYear()} Heladería. Todos los derechos reservados.</span>
+            <span>© {new Date().getFullYear()} {branding.systemName}. Todos los derechos reservados.</span>
             <span>{footerDate} · v{APP_VERSION}</span>
           </div>
         </footer>

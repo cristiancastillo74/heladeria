@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useBranding } from '../context/BrandingContext';
+import { brandImageSource } from '../utils/branding';
 
 function NavIcon({ name, className = 'h-5 w-5' }) {
   const common = {
@@ -103,6 +105,7 @@ const isPathActive = (to, pathname) => {
 export default function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleCollapse }) {
   const { pathname } = useLocation();
   const { hasPermission } = useAuth();
+  const { branding } = useBranding();
 
   const navItems = useMemo(() => {
     const items = [];
@@ -213,19 +216,19 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggle
         <Link
           to="/"
           onClick={onCloseMobile}
-          className="flex min-w-0 items-center gap-3 rounded-lg p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-          title="SinRival Planes de Renderos"
+          className="flex min-w-0 items-center gap-3 rounded-lg p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          title={branding.systemName}
         >
           <img
-            src={`${process.env.PUBLIC_URL}/logo.jpeg`}
-            alt="Logo"
+            src={brandImageSource(branding.sidebarIcon)}
+            alt={`Logo de ${branding.systemName}`}
             className="h-11 w-11 shrink-0 rounded-xl object-cover shadow-sm"
           />
 
 
           {!compact && (
             <span className="truncate text-lg font-bold tracking-tight text-base-content">
-              El Sin Rival
+              {branding.systemName}
             </span>
           )}
         </Link>

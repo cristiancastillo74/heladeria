@@ -192,7 +192,7 @@ export default function BalanceReport() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <Card className="p-4 text-center">
               <h2 className="text-gray-500 text-sm">Ventas Totales</h2>
-              <p className="text-xl font-bold text-blue-600">${report.totalSale.toFixed(2)}</p>
+              <p className="text-xl font-bold text-primary">${report.totalSale.toFixed(2)}</p>
             </Card>
             <Card className="p-4 text-center">
               <h2 className="text-gray-500 text-sm">Gastos Totales</h2>

@@ -67,10 +67,17 @@ export default function AuditLogButton({ targetType, targetId, targetLabel }) {
             {!loading && !error && events.length > 0 && (
               <ol className="divide-y divide-base-300">
                 {events.map((event) => (
-                  <li key={event.id} className="grid gap-1 py-3 sm:grid-cols-[1fr_auto] sm:gap-4">
-                    <div>
+                  <li key={event.id} className="grid gap-2 py-3 sm:grid-cols-[1fr_auto] sm:gap-4">
+                    <div className="min-w-0">
                       <p className="font-medium">{event.operation}</p>
                       <p className="mt-1 text-sm">{event.actorName}</p>
+                      {event.details ? (
+                        <p className="mt-2 whitespace-pre-line rounded-lg bg-base-200/70 px-3 py-2 text-sm leading-relaxed text-base-content/80">
+                          {event.details}
+                        </p>
+                      ) : (
+                        <p className="mt-2 text-xs text-base-content/45">Sin detalle de cambios registrado.</p>
+                      )}
                     </div>
                     <time className="text-sm text-base-content/70 sm:text-right" dateTime={event.createdAt}>
                       {formatDateTime(event.createdAt)}

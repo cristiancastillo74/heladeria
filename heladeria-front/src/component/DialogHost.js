@@ -29,7 +29,7 @@ export const showPrompt = (options = {}) => enqueueDialog({
 });
 
 const VARIANT_STYLES = {
-  info: { title: 'text-blue-700', primary: 'bg-blue-600 hover:bg-blue-700' },
+  info: { title: 'text-primary', primary: 'bg-primary text-primary-content hover:brightness-95' },
   success: { title: 'text-green-700', primary: 'bg-green-600 hover:bg-green-700' },
   warning: { title: 'text-yellow-600', primary: 'bg-yellow-600 hover:bg-yellow-700' },
   error: { title: 'text-red-600', primary: 'bg-red-600 hover:bg-red-700' }
@@ -111,7 +111,7 @@ export default function DialogHost() {
               value={inputValue}
               onChange={(event) => setInputValue(event.target.value)}
               placeholder={current.placeholder || ''}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-lg focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-lg focus:border-primary focus:outline-none"
             />
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button

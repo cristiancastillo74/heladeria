@@ -39,6 +39,9 @@ public class AuditEvent {
     @Column(nullable = false, length = 180)
     private String actorName;
 
+    @Column(columnDefinition = "TEXT")
+    private String details;
+
     private Long branchId;
 
     @Column(nullable = false)

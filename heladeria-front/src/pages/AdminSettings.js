@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import AuditLogButton from '../component/AuditLogButton';
+import BrandingSettings from '../component/BrandingSettings';
 import PaginatedTable from '../component/PaginatedTable';
 import ProductExtrasSettings from '../component/ProductExtrasSettings';
 import { showAlert } from '../component/DialogHost';
@@ -24,7 +25,8 @@ const sections = [
   { id: 'cylinderTypes', label: 'Tipos de cilindro' },
   { id: 'productExtras', label: 'Productos extras' },
   { id: 'productThresholds', label: 'Mínimos por producto' },
-  { id: 'cylinderThresholds', label: 'Alertas de cilindro' }
+  { id: 'cylinderThresholds', label: 'Alertas de cilindro' },
+  { id: 'branding', label: 'Marca y apariencia' }
 ];
 
 const services = {
@@ -41,7 +43,8 @@ const sectionPermissions = {
   cylinderTypes: 'settings.cylinder-types',
   productExtras: 'settings.product-extras',
   productThresholds: 'settings.thresholds',
-  cylinderThresholds: 'settings.thresholds'
+  cylinderThresholds: 'settings.thresholds',
+  branding: 'settings.branding'
 };
 
 const blankEntry = { name: '', location: '', phone: '', fraction: '' };
@@ -52,7 +55,8 @@ const auditTypes = {
   productStatuses: 'AdminConfigurationController:api-admin-product-statuses',
   cylinderTypes: 'AdminConfigurationController:api-admin-cylinder-types',
   productThresholds: 'AdminConfigurationController:api-admin-inventory-thresholds-products',
-  cylinderThresholds: 'AdminConfigurationController:api-admin-inventory-thresholds-cylinders'
+  cylinderThresholds: 'AdminConfigurationController:api-admin-inventory-thresholds-cylinders',
+  branding: 'BrandingController:api-branding'
 };
 
 const tableColumns = {
@@ -151,7 +155,7 @@ export default function AdminSettings() {
       selectSection(allowedSections[0].id);
       return;
     }
-    if (activeSection === 'productExtras') {
+    if (activeSection === 'productExtras' || activeSection === 'branding') {
       setIsLoading(false);
       return;
     }
@@ -297,6 +301,8 @@ export default function AdminSettings() {
 
       {allowedSections.length === 0 ? (
         <p className="py-10 text-center text-base-content/65">No tienes secciones de configuración asignadas.</p>
+      ) : activeSection === 'branding' ? (
+        <BrandingSettings />
       ) : activeSection === 'productExtras' ? (
         <ProductExtrasSettings />
       ) : (

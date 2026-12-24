@@ -218,7 +218,7 @@ return (
           <p className="mt-1.5 text-2xl font-bold tracking-tight">{numberFormat(inventoryMetrics.totalProducts)}</p>
           <p className="mt-1 text-xs text-base-content/55">Productos con existencia registrada</p>
         </div>
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-500/10 text-blue-500">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
             <path d="m4.5 7.8 7.5 4.2 7.5-4.2" />
@@ -355,11 +355,11 @@ return (
                       <p className="truncate text-sm font-medium" title={item.productName}>{item.productName}</p>
                       <p className="mt-0.5 truncate text-xs text-base-content/55" title={item.branchName}>{item.branchName}</p>
                     </div>
-                    <span className="shrink-0 text-sm font-semibold text-blue-500">{numberFormat(item.stock)}</span>
+                    <span className="shrink-0 text-sm font-semibold text-primary">{numberFormat(item.stock)}</span>
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-base-300">
                     <div
-                      className="h-full rounded-full bg-blue-500 transition-all"
+                      className="h-full rounded-full bg-primary transition-all"
                       style={{ width: `${percentage}%` }}
                     />
                   </div>

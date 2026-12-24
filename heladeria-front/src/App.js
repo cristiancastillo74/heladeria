@@ -8,6 +8,7 @@ import Products from './pages/Product';
 import Cylinders from './pages/Cylinders';
 import Expenses from './pages/Expenses';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { BrandingProvider } from './context/BrandingContext';
 import CyInvent from './pages/CyInvent';
 import Sales from './pages/Sales';
 import ProInvent from './pages/ProInvent';
@@ -115,6 +116,7 @@ function App() {
   }, []);
 
   return (
+    <BrandingProvider>
      <AuthProvider>
       <DialogHost />
       <Router>
@@ -145,7 +147,8 @@ function App() {
           </Route>
         </Routes>
       </Router>
-    </AuthProvider>
+     </AuthProvider>
+    </BrandingProvider>
   );
 }
 

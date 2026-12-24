@@ -107,6 +107,8 @@ public final class PermissionCatalog {
         crud(d, "settings.product-extras", "Configuración - Productos extras", "producto extra", "productos extras");
         add(d, "settings.thresholds.view", "Consultar umbrales de inventario", "Configuración", "Ver mínimos de stock y alertas de cilindro");
         add(d, "settings.thresholds.update", "Editar umbrales de inventario", "Configuración", "Actualizar mínimos de stock y alertas de cilindro");
+        add(d, "settings.branding.view", "Consultar personalización de marca", "Configuración", "Ver nombre, imágenes y color primario del sistema");
+        add(d, "settings.branding.update", "Editar personalización de marca", "Configuración", "Cambiar nombre, íconos, título de pestaña y color primario del sistema");
 
         // ===== Reportería =====
         add(d, "reports.sales.view", "Reporte de ventas", "Reportería", "Consultar reporte de ventas y su total");
