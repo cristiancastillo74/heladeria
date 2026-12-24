@@ -117,13 +117,16 @@ public class SaleServiceImp implements SaleService {
 
         Long userId = original.getUser().getIdUser();
         Long branchId = original.getBranch().getId();
+        LocalDateTime createdAt = replacement.getCreatedAt() != null
+                ? replacement.getCreatedAt()
+                : original.getCreatedAt();
 
         restaurarInventario(original);
 
         saleRepository.delete(original);
         saleRepository.flush();
 
-        return crearVenta(replacement, userId, branchId);
+        return crearVenta(replacement, userId, branchId, createdAt);
     }
 
     @Override
@@ -239,6 +242,10 @@ public class SaleServiceImp implements SaleService {
     @Override
     @Transactional
     public Sale crearVenta(Sale sale, Long userId, Long branchId) {
+        return crearVenta(sale, userId, branchId, null);
+    }
+
+    private Sale crearVenta(Sale sale, Long userId, Long branchId, LocalDateTime createdAt) {
 
         // Validar que haya items
         if (sale.getItems() == null || sale.getItems().isEmpty()) {
@@ -481,7 +488,7 @@ public class SaleServiceImp implements SaleService {
         sale.setTotalAmount(total);
         sale.setCardPayment(Boolean.TRUE.equals(sale.getCardPayment()));
         sale.setDayClosed(false);
-        sale.setCreatedAt(LocalDateTime.now());
+        sale.setCreatedAt(createdAt != null ? createdAt : LocalDateTime.now());
         sale.setPaymentAmount(payment);
         sale.setChangeAmount(change);
 

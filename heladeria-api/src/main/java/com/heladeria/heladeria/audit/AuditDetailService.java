@@ -72,6 +72,7 @@ public class AuditDetailService {
     private static final Logger logger = LoggerFactory.getLogger(AuditDetailService.class);
     private static final Pattern ID_SEGMENT = Pattern.compile("/(\\d+)(?=/|$)");
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     public enum Kind {
         PRODUCT_INVENTORY("inventario de productos", "el inventario de productos"),
@@ -481,6 +482,9 @@ public class AuditDetailService {
 
     private AuditSnapshot snapshotSale(Sale value) {
         AuditSnapshot snapshot = new AuditSnapshot(Kind.SALE, value.getId());
+        snapshot.add("fecha", "Fecha de venta",
+                value.getCreatedAt() == null ? null : value.getCreatedAt().toString(),
+                value.getCreatedAt() == null ? "—" : DATE_TIME_FORMAT.format(value.getCreatedAt()));
         snapshot.add("sucursal", "Sucursal", safeText(() -> value.getBranch() == null ? null : value.getBranch().getName()));
         snapshot.add("usuario", "Usuario", safeText(() -> value.getUser() == null ? null : value.getUser().getUsername()));
         snapshot.add("total", "Total", value.getTotalAmount(), money(value.getTotalAmount()));
@@ -494,6 +498,9 @@ public class AuditDetailService {
 
     private AuditSnapshot snapshotSaleDto(SaleHistoryDTO value) {
         AuditSnapshot snapshot = new AuditSnapshot(Kind.SALE, value.id());
+        snapshot.add("fecha", "Fecha de venta",
+                value.createdAt() == null ? null : value.createdAt().toString(),
+                value.createdAt() == null ? "—" : DATE_TIME_FORMAT.format(value.createdAt()));
         snapshot.add("sucursal", "Sucursal", value.branchName());
         snapshot.add("usuario", "Usuario", value.username());
         snapshot.add("total", "Total", value.totalAmount(), money(value.totalAmount()));

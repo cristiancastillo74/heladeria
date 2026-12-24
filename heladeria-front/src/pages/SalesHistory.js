@@ -10,6 +10,17 @@ import PaginatedTable from '../component/PaginatedTable';
 
 const currency = (amount) => `$${Number(amount || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : '—';
+const toDateInput = (value) => {
+  const match = String(value || '').match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+};
+const combineSaleDate = (originalCreatedAt, selectedDate) => {
+  const match = String(originalCreatedAt || '').match(
+    /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}:\d{2}(?:\.\d+)?)?/
+  );
+  const timePart = match?.[2] || 'T00:00:00';
+  return `${selectedDate}${timePart}`;
+};
 const API_PAGE_SIZE = 50;
 const DISPLAY_PAGE_SIZE = 10;
 
@@ -32,6 +43,7 @@ export default function SalesHistory() {
   const [editItems, setEditItems] = useState([]);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [cardPayment, setCardPayment] = useState(false);
+  const [editDate, setEditDate] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -117,6 +129,7 @@ export default function SalesHistory() {
     setEditingSale(sale);
     setPaymentAmount(String(sale.paymentAmount ?? ''));
     setCardPayment(Boolean(sale.cardPayment));
+    setEditDate(toDateInput(sale.createdAt));
 
     setEditItems(
       sale.items.map((item) => ({
@@ -187,11 +200,18 @@ export default function SalesHistory() {
         return;
       }
 
+      if (!editDate) {
+        setError('Selecciona la fecha en que se realizó la venta.');
+        setSaving(false);
+        return;
+      }
+
       const corrected = await axios.put(
         `${API_URL}/helados/sale/${editingSale.id}`,
         {
           paymentAmount: Number(paymentAmount),
           cardPayment,
+          createdAt: combineSaleDate(editingSale.createdAt, editDate),
           items: editItems.map((item) => ({
             product: { id: item.productId },
             quantity: Number(item.quantity),
@@ -210,7 +230,7 @@ export default function SalesHistory() {
 
       setEditingSale(null);
       setNotice(
-        'Venta corregida; se actualizaron existencias, total, vuelto y método de pago.'
+        'Venta corregida; se actualizaron fecha, existencias, total, vuelto y método de pago.'
       );
 
       if (selectedSale?.id === corrected.data.id) {
@@ -634,6 +654,21 @@ export default function SalesHistory() {
             <p className="mt-3 text-right">
               Nuevo total: <strong>{currency(editTotal)}</strong>
             </p>
+
+            <label className="form-control mt-4">
+              <span className="label-text mb-1">Fecha de la venta</span>
+
+              <input
+                className="input input-bordered"
+                type="date"
+                required
+                value={editDate}
+                onChange={(event) => setEditDate(event.target.value)}
+              />
+              <span className="label-text-alt mt-1 text-base-content/60">
+                Se conservará la hora original de la venta.
+              </span>
+            </label>
 
             <label className="form-control mt-4">
               <span className="label-text mb-1">Monto recibido</span>
