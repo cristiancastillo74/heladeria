@@ -53,6 +53,7 @@ public class SaleController {
             @RequestParam(value = "date", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(value = "username", required = false) String username,
+            @RequestParam(value = "cardPayment", required = false) Boolean cardPayment,
             Authentication authentication){
         User actor = getActor(authentication);
         int safePage = Math.max(page, 0);
@@ -70,10 +71,10 @@ public class SaleController {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sucursal no encontrada");
             }
             sales = saleService.listarVentasPorSucursal(
-                    branchId, startDate, endDate, normalizedUsername, pageable);
+                    branchId, startDate, endDate, normalizedUsername, cardPayment, pageable);
         } else {
             sales = saleService.listarVentasPorUsuario(
-                    actor.getIdUser(), startDate, endDate, normalizedUsername, pageable);
+                    actor.getIdUser(), startDate, endDate, normalizedUsername, cardPayment, pageable);
         }
         return sales.map(this::toHistory);
     }
@@ -155,7 +156,7 @@ public class SaleController {
         List<SaleItemDetailDTO> items = sale.getItems().stream().map(this::toItemDetail).toList();
         return new SaleHistoryDTO(sale.getId(), sale.getCreatedAt(), sale.getUser().getUsername(),
                 sale.getBranch().getName(), sale.getTotalAmount(), sale.getPaymentAmount(),
-                sale.getChangeAmount(), items);
+                sale.getChangeAmount(), Boolean.TRUE.equals(sale.getCardPayment()), items);
     }
 
     private SaleItemDetailDTO toItemDetail(SaleItem item) {

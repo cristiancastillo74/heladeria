@@ -305,16 +305,20 @@ const Sales = () => {
         return;
       }
       const completedSaleId = salesWorkspace.activeId;
-      const payment = await showPrompt({
+      const paymentResult = await showPrompt({
         title: 'Registrar venta',
         message: 'Ingresa el monto que pagó el cliente:',
         inputType: 'number',
         placeholder: '0.00',
         acceptLabel: 'Aceptar',
-        rejectLabel: 'Cancelar'
+        rejectLabel: 'Cancelar',
+        checkboxLabel: 'Pago con tarjeta',
+        checkboxHint: 'Marca esta opción si el cliente pagó con tarjeta.'
       });
-      if (payment === null) return;
+      if (paymentResult === null) return;
 
+      const payment = typeof paymentResult === 'object' ? paymentResult.value : paymentResult;
+      const cardPayment = typeof paymentResult === 'object' ? Boolean(paymentResult.checked) : false;
       const paymentFloat = parseFloat(payment);
 
       if (Number.isNaN(paymentFloat) || paymentFloat <= 0) {
@@ -344,6 +348,7 @@ const Sales = () => {
           return base;
         }),
         paymentAmount: paymentFloat,
+        cardPayment,
       };
 
 
@@ -363,6 +368,7 @@ const Sales = () => {
         total: response.totalAmount || calculateTotal(), // depende de tu API
         payment: response.paymentAmount || paymentFloat,
         change: response.changeAmount || (paymentFloat - calculateTotal()),
+        cardPayment: Boolean(response.cardPayment ?? cardPayment),
       });
       completeActiveSale(completedSaleId);
       setShowModal(true);
@@ -640,6 +646,11 @@ const Sales = () => {
               <p>
                 <strong>Cambio a devolver:</strong>{' '}
                 ${saleInfo.change.toFixed(2)}
+              </p>
+
+              <p>
+                <strong>Método de pago:</strong>{' '}
+                {saleInfo.cardPayment ? 'Tarjeta' : 'Efectivo'}
               </p>
             </div>
 

@@ -31,12 +31,13 @@ export default function SalesHistory() {
   const [editingSale, setEditingSale] = useState(null);
   const [editItems, setEditItems] = useState([]);
   const [paymentAmount, setPaymentAmount] = useState('');
+  const [cardPayment, setCardPayment] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [filters, setFilters] = useState({ date: '', username: '' });
+  const [filters, setFilters] = useState({ date: '', username: '', cardPayment: '' });
 
   const loadSales = async (selectedBranchId = branchId, page = 0, append = false, activeFilters = filters) => {
     setError('');
@@ -115,6 +116,7 @@ export default function SalesHistory() {
   const openEdit = (sale) => {
     setEditingSale(sale);
     setPaymentAmount(String(sale.paymentAmount ?? ''));
+    setCardPayment(Boolean(sale.cardPayment));
 
     setEditItems(
       sale.items.map((item) => ({
@@ -189,6 +191,7 @@ export default function SalesHistory() {
         `${API_URL}/helados/sale/${editingSale.id}`,
         {
           paymentAmount: Number(paymentAmount),
+          cardPayment,
           items: editItems.map((item) => ({
             product: { id: item.productId },
             quantity: Number(item.quantity),
@@ -207,7 +210,7 @@ export default function SalesHistory() {
 
       setEditingSale(null);
       setNotice(
-        'Venta corregida; se actualizaron existencias, total y vuelto.'
+        'Venta corregida; se actualizaron existencias, total, vuelto y método de pago.'
       );
 
       if (selectedSale?.id === corrected.data.id) {
@@ -308,20 +311,31 @@ export default function SalesHistory() {
             filterTitle="Filtrar ventas"
             filterFields={[
               { key: 'date', label: 'Fecha', type: 'date' },
-              { key: 'username', label: 'Usuario', type: 'text', placeholder: 'Buscar usuario...' }
+              { key: 'username', label: 'Usuario', type: 'text', placeholder: 'Buscar usuario...' },
+              {
+                key: 'cardPayment',
+                label: 'Método de pago',
+                type: 'select',
+                allLabel: 'Todos',
+                options: [
+                  { value: 'true', label: 'Tarjeta' },
+                  { value: 'false', label: 'Efectivo' }
+                ]
+              }
             ]}
             filterValues={filters}
             onFilterApply={(nextFilters) => setFilters({
               date: nextFilters.date || '',
-              username: (nextFilters.username || '').trim()
+              username: (nextFilters.username || '').trim(),
+              cardPayment: nextFilters.cardPayment || ''
             })}
-            onFilterClear={() => setFilters({ date: '', username: '' })}
+            onFilterClear={() => setFilters({ date: '', username: '', cardPayment: '' })}
             auditType="SaleController:helados-sale"
             containerClassName="w-full min-w-0 max-w-none p-0"
             tableClassName="table table-zebra w-full min-w-[900px] border text-sm"
             columns={[
               'VENTA', 'FECHA', ...(isGlobalAdmin ? ['USUARIO'] : []),
-              'ARTÍCULOS', 'TOTAL', 'PAGÓ', 'VUELTO', 'DETALLE',
+              'ARTÍCULOS', 'TOTAL', 'PAGÓ', 'VUELTO', 'MÉTODO', 'DETALLE',
               ...(canSeeActions ? ['ACCIONES'] : [])
             ]}
             defaultSort={{ key: 'createdAt', direction: 'desc' }}
@@ -332,7 +346,8 @@ export default function SalesHistory() {
               { label: 'ARTÍCULOS', key: 'itemCount', type: 'number' },
               { label: 'TOTAL', key: 'totalAmount', type: 'number' },
               { label: 'PAGÓ', key: 'paymentAmount', type: 'number' },
-              { label: 'VUELTO', key: 'changeAmount', type: 'number' }
+              { label: 'VUELTO', key: 'changeAmount', type: 'number' },
+              { label: 'MÉTODO', key: 'cardPayment', type: 'string' }
             ]}
             renderRow={(sale) => (
               <tr key={sale.id}>
@@ -343,6 +358,11 @@ export default function SalesHistory() {
                 <td>{currency(sale.totalAmount)}</td>
                 <td>{currency(sale.paymentAmount)}</td>
                 <td className="font-medium text-success">{currency(sale.changeAmount)}</td>
+                <td>
+                  <span className={`badge badge-sm ${sale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
+                    {sale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                  </span>
+                </td>
                 <td><button className="btn btn-sm btn-outline" onClick={() => setSelectedSale(sale)}>Ver venta</button></td>
                 {canSeeActions && (
                   <td className="whitespace-nowrap">
@@ -369,6 +389,14 @@ export default function SalesHistory() {
                   <div><dt className="text-xs text-base-content/60">Pagó</dt><dd>{currency(sale.paymentAmount)}</dd></div>
                   <div><dt className="text-xs text-base-content/60">Vuelto</dt><dd className="text-success">{currency(sale.changeAmount)}</dd></div>
                   <div><dt className="text-xs text-base-content/60">Sucursal</dt><dd className="truncate">{sale.branchName}</dd></div>
+                  <div className="col-span-2">
+                    <dt className="text-xs text-base-content/60">Método de pago</dt>
+                    <dd>
+                      <span className={`badge badge-sm ${sale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
+                        {sale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                      </span>
+                    </dd>
+                  </div>
                 </dl>
                 <div className="mt-3 flex justify-end gap-2 border-t border-base-300 pt-2">
                   <button className="btn btn-sm btn-outline" onClick={() => setSelectedSale(sale)}>Ver venta</button>
@@ -427,6 +455,15 @@ export default function SalesHistory() {
                 <p className="text-xs text-base-content/60">Total</p>
                 <p className="font-semibold">
                   {currency(selectedSale.totalAmount)}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-base-content/60">Método de pago</p>
+                <p>
+                  <span className={`badge badge-sm ${selectedSale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
+                    {selectedSale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                  </span>
                 </p>
               </div>
             </div>
@@ -610,6 +647,16 @@ export default function SalesHistory() {
                 value={paymentAmount}
                 onChange={(event) => setPaymentAmount(event.target.value)}
               />
+            </label>
+
+            <label className="label cursor-pointer justify-start gap-2">
+              <input
+                type="checkbox"
+                className="checkbox checkbox-primary checkbox-sm"
+                checked={cardPayment}
+                onChange={(event) => setCardPayment(event.target.checked)}
+              />
+              <span className="label-text">Pago con tarjeta</span>
             </label>
 
             <p className="mt-3 text-sm">

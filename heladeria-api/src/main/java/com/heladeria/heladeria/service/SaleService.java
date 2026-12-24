@@ -15,9 +15,9 @@ public interface SaleService {
     Page<Sale> listarVentasPorSucursal(Long branchId, Pageable pageable);
     Page<Sale> listarVentasPorUsuario(Long userId, Pageable pageable);
     Page<Sale> listarVentasPorSucursal(Long branchId, LocalDateTime startDate,
-            LocalDateTime endDate, String username, Pageable pageable);
+            LocalDateTime endDate, String username, Boolean cardPayment, Pageable pageable);
     Page<Sale> listarVentasPorUsuario(Long userId, LocalDateTime startDate,
-            LocalDateTime endDate, String username, Pageable pageable);
+            LocalDateTime endDate, String username, Boolean cardPayment, Pageable pageable);
 
     public Sale buscarSalePorId(Long idSale);
 

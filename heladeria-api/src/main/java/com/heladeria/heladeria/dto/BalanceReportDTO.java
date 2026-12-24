@@ -11,6 +11,8 @@ import java.math.BigDecimal;
 @Data
 public class BalanceReportDTO {
     private BigDecimal totalSale;
+    private BigDecimal cardSales;
+    private BigDecimal cashSales;
     private BigDecimal totalExpenses;
     private BigDecimal netBalance;
     private BigDecimal fixedExpenses;

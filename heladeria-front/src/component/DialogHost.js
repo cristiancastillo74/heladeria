@@ -38,6 +38,7 @@ const VARIANT_STYLES = {
 export default function DialogHost() {
   const [dialogs, setDialogs] = useState([]);
   const [inputValue, setInputValue] = useState('');
+  const [checkboxValue, setCheckboxValue] = useState(false);
 
   useEffect(() => {
     notifyHost = () => setDialogs([...dialogQueue]);
@@ -52,6 +53,7 @@ export default function DialogHost() {
   useEffect(() => {
     if (current?.kind === 'prompt') {
       setInputValue(current.initialValue ?? '');
+      setCheckboxValue(Boolean(current.checkboxInitialValue));
     }
   }, [current]);
 
@@ -65,7 +67,11 @@ export default function DialogHost() {
   };
 
   const handleAccept = () => {
-    closeDialog(current.kind === 'prompt' ? inputValue : true);
+    closeDialog(current.kind === 'prompt'
+      ? current.checkboxLabel
+        ? { value: inputValue, checked: checkboxValue }
+        : inputValue
+      : true);
   };
 
   const handleReject = () => {
@@ -113,6 +119,24 @@ export default function DialogHost() {
               placeholder={current.placeholder || ''}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-lg focus:border-primary focus:outline-none"
             />
+            {current.checkboxLabel && (
+              <label className="mt-3 flex cursor-pointer items-start justify-start gap-2 text-left text-sm font-medium text-gray-700">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-primary checkbox-sm mt-0.5"
+                  checked={checkboxValue}
+                  onChange={(event) => setCheckboxValue(event.target.checked)}
+                />
+                <span>
+                  {current.checkboxLabel}
+                  {current.checkboxHint && (
+                    <span className="mt-0.5 block text-xs font-normal text-gray-500">
+                      {current.checkboxHint}
+                    </span>
+                  )}
+                </span>
+              </label>
+            )}
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"

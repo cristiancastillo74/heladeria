@@ -12,5 +12,6 @@ public record SaleHistoryDTO(
         BigDecimal totalAmount,
         BigDecimal paymentAmount,
         BigDecimal changeAmount,
+        Boolean cardPayment,
         List<SaleItemDetailDTO> items
 ) {}

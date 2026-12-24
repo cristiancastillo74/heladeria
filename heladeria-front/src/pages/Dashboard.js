@@ -99,6 +99,16 @@ export default function Dashboard() {
           <article className="border-l-4 border-emerald-700 bg-base-200 p-5">
             <p className="text-sm text-base-content/70">Vendido {selectedDateLabel}</p>
             <p className="mt-2 text-3xl font-semibold">{money(data.salesToday)}</p>
+            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-base-300 pt-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-base-content/60">Tarjeta</p>
+                <p className="mt-0.5 text-lg font-semibold text-primary">{money(data.cardSalesToday)}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-base-content/60">Efectivo</p>
+                <p className="mt-0.5 text-lg font-semibold">{money(data.cashSalesToday)}</p>
+              </div>
+            </div>
           </article>
           <article className="border-l-4 border-rose-700 bg-base-200 p-5">
             <p className="text-sm text-base-content/70">Gastado {selectedDateLabel}</p>

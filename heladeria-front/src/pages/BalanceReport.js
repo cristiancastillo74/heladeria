@@ -189,10 +189,18 @@ export default function BalanceReport() {
       {report && (
         <div id="report-content" className="space-y-6">
           {/* Tarjetas de resumen */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <Card className="p-4 text-center">
               <h2 className="text-gray-500 text-sm">Ventas Totales</h2>
               <p className="text-xl font-bold text-primary">${report.totalSale.toFixed(2)}</p>
+            </Card>
+            <Card className="p-4 text-center">
+              <h2 className="text-gray-500 text-sm">Ventas con Tarjeta</h2>
+              <p className="text-xl font-bold text-primary">${(report.cardSales ?? 0).toFixed(2)}</p>
+            </Card>
+            <Card className="p-4 text-center">
+              <h2 className="text-gray-500 text-sm">Ventas en Efectivo</h2>
+              <p className="text-xl font-bold text-green-700">${(report.cashSales ?? 0).toFixed(2)}</p>
             </Card>
             <Card className="p-4 text-center">
               <h2 className="text-gray-500 text-sm">Gastos Totales</h2>
@@ -209,7 +217,7 @@ export default function BalanceReport() {
               <p className="text-lg font-semibold text-orange-600">${report.variableExpenses.toFixed(2)}</p>
             </Card>
 
-            <Card className="w-full col-span-1 md:col-span-4 p-4 text-center">
+            <Card className="col-span-1 w-full p-4 text-center sm:col-span-2 lg:col-span-3 xl:col-span-6">
               <h2 className="text-black-500 font-bold text-sm">RESUMEN DEL MES</h2>
               {report.netBalance >= 0 ? (
                 <p className="text-lg font-semibold text-green-600">${report.netBalance.toFixed(2)}</p>

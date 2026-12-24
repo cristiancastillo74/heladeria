@@ -73,16 +73,16 @@ public class SaleServiceImp implements SaleService {
 
     @Override
     public Page<Sale> listarVentasPorSucursal(Long branchId, LocalDateTime startDate,
-            LocalDateTime endDate, String username, Pageable pageable) {
+            LocalDateTime endDate, String username, Boolean cardPayment, Pageable pageable) {
         return saleRepository.buscarVentasPorSucursalFiltradas(
-                branchId, startDate, endDate, username, pageable);
+                branchId, startDate, endDate, username, cardPayment, pageable);
     }
 
     @Override
     public Page<Sale> listarVentasPorUsuario(Long userId, LocalDateTime startDate,
-            LocalDateTime endDate, String username, Pageable pageable) {
+            LocalDateTime endDate, String username, Boolean cardPayment, Pageable pageable) {
         return saleRepository.buscarVentasPorUsuarioFiltradas(
-                userId, startDate, endDate, username, pageable);
+                userId, startDate, endDate, username, cardPayment, pageable);
     }
 
     @Override
@@ -479,6 +479,7 @@ public class SaleServiceImp implements SaleService {
         BigDecimal change = payment.subtract(total);
 
         sale.setTotalAmount(total);
+        sale.setCardPayment(Boolean.TRUE.equals(sale.getCardPayment()));
         sale.setDayClosed(false);
         sale.setCreatedAt(LocalDateTime.now());
         sale.setPaymentAmount(payment);

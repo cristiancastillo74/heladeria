@@ -486,6 +486,8 @@ public class AuditDetailService {
         snapshot.add("total", "Total", value.getTotalAmount(), money(value.getTotalAmount()));
         snapshot.add("pago", "Pago", value.getPaymentAmount(), money(value.getPaymentAmount()));
         snapshot.add("cambio", "Cambio", value.getChangeAmount(), money(value.getChangeAmount()));
+        boolean cardPayment = Boolean.TRUE.equals(value.getCardPayment());
+        snapshot.add("metodoPago", "Método de pago", cardPayment, cardPayment ? "Tarjeta" : "Efectivo");
         snapshot.add("articulos", "Artículos", null, safeText(() -> saleItemsSummary(value)));
         return snapshot;
     }
@@ -497,6 +499,8 @@ public class AuditDetailService {
         snapshot.add("total", "Total", value.totalAmount(), money(value.totalAmount()));
         snapshot.add("pago", "Pago", value.paymentAmount(), money(value.paymentAmount()));
         snapshot.add("cambio", "Cambio", value.changeAmount(), money(value.changeAmount()));
+        boolean cardPayment = Boolean.TRUE.equals(value.cardPayment());
+        snapshot.add("metodoPago", "Método de pago", cardPayment, cardPayment ? "Tarjeta" : "Efectivo");
         snapshot.add("articulos", "Artículos", null, safeText(() -> saleItemsSummary(value.items())));
         return snapshot;
     }

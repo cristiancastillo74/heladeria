@@ -24,12 +24,14 @@ public interface SaleRepository extends JpaRepository<Sale,Long> {
                   AND (:startDate IS NULL OR s.createdAt >= :startDate)
                   AND (:endDate IS NULL OR s.createdAt < :endDate)
                   AND (:username IS NULL OR LOWER(s.user.username) LIKE LOWER(CONCAT('%', :username, '%')))
+                  AND (:cardPayment IS NULL OR COALESCE(s.cardPayment, false) = :cardPayment)
                 """)
         Page<Sale> buscarVentasPorSucursalFiltradas(
                 @Param("branchId") Long branchId,
                 @Param("startDate") LocalDateTime startDate,
                 @Param("endDate") LocalDateTime endDate,
                 @Param("username") String username,
+                @Param("cardPayment") Boolean cardPayment,
                 Pageable pageable
         );
 
@@ -39,12 +41,14 @@ public interface SaleRepository extends JpaRepository<Sale,Long> {
                   AND (:startDate IS NULL OR s.createdAt >= :startDate)
                   AND (:endDate IS NULL OR s.createdAt < :endDate)
                   AND (:username IS NULL OR LOWER(s.user.username) LIKE LOWER(CONCAT('%', :username, '%')))
+                  AND (:cardPayment IS NULL OR COALESCE(s.cardPayment, false) = :cardPayment)
                 """)
         Page<Sale> buscarVentasPorUsuarioFiltradas(
                 @Param("userId") Long userId,
                 @Param("startDate") LocalDateTime startDate,
                 @Param("endDate") LocalDateTime endDate,
                 @Param("username") String username,
+                @Param("cardPayment") Boolean cardPayment,
                 Pageable pageable
         );
 
