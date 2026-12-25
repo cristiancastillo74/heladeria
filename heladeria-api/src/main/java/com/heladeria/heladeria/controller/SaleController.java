@@ -162,6 +162,7 @@ public class SaleController {
     private SaleItemDetailDTO toItemDetail(SaleItem item) {
         List<SaleFlavorDetailDTO> flavors = item.getFlavorSelections().stream()
                 .map(selection -> new SaleFlavorDetailDTO(selection.getCylinder().getId(),
+                        selection.getCylinderInventoryId(),
                         selection.getCylinder().getFlavor(), selection.getBalls()))
                 .toList();
         return new SaleItemDetailDTO(item.getProduct().getId(), item.getProduct().getName(),

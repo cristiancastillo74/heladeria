@@ -219,7 +219,7 @@ export default function SalesHistory() {
             ...(item.iceCream
               ? {
                   ballSelections: item.flavors.map((flavor) => ({
-                    cylinderId: flavor.cylinderId,
+                    cylinderId: flavor.cylinderInventoryId ?? flavor.cylinderId,
                     balls: Number(flavor.balls)
                   }))
                 }
@@ -229,9 +229,7 @@ export default function SalesHistory() {
       );
 
       setEditingSale(null);
-      setNotice(
-        'Venta corregida; se actualizaron fecha, existencias, total, vuelto y método de pago.'
-      );
+      setNotice('Venta corregida correctamente.');
 
       if (selectedSale?.id === corrected.data.id) {
         setSelectedSale(corrected.data);
@@ -563,7 +561,7 @@ export default function SalesHistory() {
             </h2>
 
             <p className="mt-2 text-sm text-base-content/70">
-              Al guardar se recalcularán existencias, total y vuelto.
+              Al guardar se recalculará el pago y vuelto. Si modificas artículos, se ajustarán las existencias.
             </p>
 
             <div className="mt-4 max-h-80 overflow-auto border border-base-300">

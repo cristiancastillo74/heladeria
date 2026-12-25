@@ -115,11 +115,16 @@ public class SaleServiceImp implements SaleService {
         Sale original = saleRepository.findById(saleId)
                 .orElseThrow(() -> new RuntimeException("Venta no encontrada"));
 
-        Long userId = original.getUser().getIdUser();
-        Long branchId = original.getBranch().getId();
         LocalDateTime createdAt = replacement.getCreatedAt() != null
                 ? replacement.getCreatedAt()
                 : original.getCreatedAt();
+
+        if (mismosArticulos(original, replacement)) {
+            return actualizarVentaSinCambiarInventario(original, replacement, createdAt);
+        }
+
+        Long userId = original.getUser().getIdUser();
+        Long branchId = original.getBranch().getId();
 
         restaurarInventario(original);
 
@@ -127,6 +132,89 @@ public class SaleServiceImp implements SaleService {
         saleRepository.flush();
 
         return crearVenta(replacement, userId, branchId, createdAt);
+    }
+
+    private Sale actualizarVentaSinCambiarInventario(Sale original, Sale replacement,
+            LocalDateTime createdAt) {
+        BigDecimal total = original.getTotalAmount() == null
+                ? BigDecimal.ZERO
+                : original.getTotalAmount();
+        BigDecimal payment = replacement.getPaymentAmount();
+
+        if (payment == null || payment.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RuntimeException("Debe indicar con cuánto pagó el cliente");
+        }
+        if (payment.compareTo(total) < 0) {
+            throw new RuntimeException("El pago es insuficiente");
+        }
+
+        original.setPaymentAmount(payment);
+        original.setChangeAmount(payment.subtract(total));
+        original.setCardPayment(Boolean.TRUE.equals(replacement.getCardPayment()));
+        original.setCreatedAt(createdAt != null ? createdAt : original.getCreatedAt());
+
+        return saleRepository.save(original);
+    }
+
+    private boolean mismosArticulos(Sale original, Sale replacement) {
+        return firmaItemsOriginales(original).equals(firmaItemsReemplazo(replacement));
+    }
+
+    private List<String> firmaItemsOriginales(Sale sale) {
+        if (sale.getItems() == null) return List.of();
+        return sale.getItems().stream()
+                .filter(item -> item != null)
+                .map(item -> {
+                    Long productId = item.getProduct() == null ? null : item.getProduct().getId();
+                    int quantity = item.getQuantity() == null ? 0 : item.getQuantity();
+                    boolean ignorePrice = Boolean.TRUE.equals(item.getIgnorePrice());
+                    List<String> sabores = item.getFlavorSelections() == null
+                            ? List.of()
+                            : item.getFlavorSelections().stream()
+                                    .filter(selection -> selection != null)
+                                    .map(selection -> {
+                                        Long inventoryId = selection.getCylinderInventoryId();
+                                        Long cylinderId = selection.getCylinder() == null
+                                                ? null
+                                                : selection.getCylinder().getId();
+                                        String id = inventoryId != null
+                                                ? "i" + inventoryId
+                                                : cylinderId != null ? "c" + cylinderId : "x";
+                                        int balls = selection.getBalls() == null
+                                                ? 0
+                                                : selection.getBalls();
+                                        return id + ":" + balls;
+                                    })
+                                    .sorted()
+                                    .toList();
+                    return productId + "|" + quantity + "|" + ignorePrice
+                            + "|" + String.join(",", sabores);
+                })
+                .sorted()
+                .toList();
+    }
+
+    private List<String> firmaItemsReemplazo(Sale sale) {
+        if (sale.getItems() == null) return List.of();
+        return sale.getItems().stream()
+                .filter(item -> item != null)
+                .map(item -> {
+                    Long productId = item.getProduct() == null ? null : item.getProduct().getId();
+                    int quantity = item.getQuantity() == null ? 0 : item.getQuantity();
+                    boolean ignorePrice = Boolean.TRUE.equals(item.getIgnorePrice());
+                    List<String> sabores = item.getBallSelections() == null
+                            ? List.of()
+                            : item.getBallSelections().stream()
+                                    .filter(selection -> selection != null)
+                                    .map(selection -> "i" + selection.getCylinderId()
+                                            + ":" + selection.getBalls())
+                                    .sorted()
+                                    .toList();
+                    return productId + "|" + quantity + "|" + ignorePrice
+                            + "|" + String.join(",", sabores);
+                })
+                .sorted()
+                .toList();
     }
 
     @Override
