@@ -209,7 +209,7 @@ export default function SalesHistory() {
       const corrected = await axios.put(
         `${API_URL}/helados/sale/${editingSale.id}`,
         {
-          paymentAmount: Number(paymentAmount),
+          ...(cardPayment ? {} : { paymentAmount: Number(paymentAmount) }),
           cardPayment,
           createdAt: combineSaleDate(editingSale.createdAt, editDate),
           items: editItems.map((item) => ({
@@ -676,10 +676,16 @@ export default function SalesHistory() {
                 type="number"
                 min={editTotal}
                 step="0.01"
-                required
-                value={paymentAmount}
+                required={!cardPayment}
+                disabled={cardPayment}
+                value={cardPayment ? editTotal.toFixed(2) : paymentAmount}
                 onChange={(event) => setPaymentAmount(event.target.value)}
               />
+              {cardPayment && (
+                <span className="label-text-alt mt-1 text-base-content/60">
+                  Con tarjeta se cobra el total exacto; no es necesario ingresar el monto.
+                </span>
+              )}
             </label>
 
             <label className="label cursor-pointer justify-start gap-2">
@@ -695,7 +701,7 @@ export default function SalesHistory() {
             <p className="mt-3 text-sm">
               Vuelto calculado:{' '}
               <strong>
-                {currency(Number(paymentAmount || 0) - editTotal)}
+                {currency(cardPayment ? 0 : Number(paymentAmount || 0) - editTotal)}
               </strong>
             </p>
 

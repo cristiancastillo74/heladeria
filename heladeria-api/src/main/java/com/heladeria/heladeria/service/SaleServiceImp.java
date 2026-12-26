@@ -139,21 +139,31 @@ public class SaleServiceImp implements SaleService {
         BigDecimal total = original.getTotalAmount() == null
                 ? BigDecimal.ZERO
                 : original.getTotalAmount();
-        BigDecimal payment = replacement.getPaymentAmount();
+        boolean cardPayment = Boolean.TRUE.equals(replacement.getCardPayment());
+        BigDecimal payment = resolverPago(total, replacement.getPaymentAmount(), cardPayment);
+
+        original.setPaymentAmount(payment);
+        original.setChangeAmount(payment.subtract(total));
+        original.setCardPayment(cardPayment);
+        original.setCreatedAt(createdAt != null ? createdAt : original.getCreatedAt());
+
+        return saleRepository.save(original);
+    }
+
+    private BigDecimal resolverPago(BigDecimal total, BigDecimal payment, boolean cardPayment) {
+        if (cardPayment && (payment == null || payment.compareTo(BigDecimal.ZERO) <= 0)) {
+            payment = total;
+        }
 
         if (payment == null || payment.compareTo(BigDecimal.ZERO) <= 0) {
             throw new RuntimeException("Debe indicar con cuánto pagó el cliente");
         }
+
         if (payment.compareTo(total) < 0) {
             throw new RuntimeException("El pago es insuficiente");
         }
 
-        original.setPaymentAmount(payment);
-        original.setChangeAmount(payment.subtract(total));
-        original.setCardPayment(Boolean.TRUE.equals(replacement.getCardPayment()));
-        original.setCreatedAt(createdAt != null ? createdAt : original.getCreatedAt());
-
-        return saleRepository.save(original);
+        return payment;
     }
 
     private boolean mismosArticulos(Sale original, Sale replacement) {
@@ -557,24 +567,15 @@ public class SaleServiceImp implements SaleService {
             item.setSale(sale);
         }
 
-        // Validar pago
-        BigDecimal payment = sale.getPaymentAmount();
-
-        if (payment == null || payment.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new RuntimeException(
-                    "Debe indicar con cuánto pagó el cliente"
-            );
-        }
-
-        if (payment.compareTo(total) < 0) {
-            throw new RuntimeException("El pago es insuficiente");
-        }
+        // Validar pago. Con tarjeta no se exige monto recibido: se cobra el total exacto.
+        boolean cardPayment = Boolean.TRUE.equals(sale.getCardPayment());
+        BigDecimal payment = resolverPago(total, sale.getPaymentAmount(), cardPayment);
 
         // Calcular vuelto
         BigDecimal change = payment.subtract(total);
 
         sale.setTotalAmount(total);
-        sale.setCardPayment(Boolean.TRUE.equals(sale.getCardPayment()));
+        sale.setCardPayment(cardPayment);
         sale.setDayClosed(false);
         sale.setCreatedAt(createdAt != null ? createdAt : LocalDateTime.now());
         sale.setPaymentAmount(payment);

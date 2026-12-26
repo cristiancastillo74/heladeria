@@ -115,9 +115,14 @@ export default function DialogHost() {
               type={current.inputType}
               step={current.inputType === 'number' ? '0.01' : undefined}
               value={inputValue}
+              disabled={Boolean(current.checkboxDisablesInput && checkboxValue)}
               onChange={(event) => setInputValue(event.target.value)}
-              placeholder={current.placeholder || ''}
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-lg focus:border-primary focus:outline-none"
+              placeholder={
+                current.checkboxDisablesInput && checkboxValue
+                  ? 'No requerido con tarjeta'
+                  : current.placeholder || ''
+              }
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-lg focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400"
             />
             {current.checkboxLabel && (
               <label className="mt-3 flex cursor-pointer items-start justify-start gap-2 text-left text-sm font-medium text-gray-700">
@@ -125,7 +130,13 @@ export default function DialogHost() {
                   type="checkbox"
                   className="checkbox checkbox-primary checkbox-sm mt-0.5"
                   checked={checkboxValue}
-                  onChange={(event) => setCheckboxValue(event.target.checked)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setCheckboxValue(checked);
+                    if (checked && current.checkboxDisablesInput) {
+                      setInputValue('');
+                    }
+                  }}
                 />
                 <span>
                   {current.checkboxLabel}

@@ -313,15 +313,16 @@ const Sales = () => {
         acceptLabel: 'Aceptar',
         rejectLabel: 'Cancelar',
         checkboxLabel: 'Pago con tarjeta',
-        checkboxHint: 'Marca esta opción si el cliente pagó con tarjeta.'
+        checkboxHint: 'Marca esta opción si el cliente pagó con tarjeta. No es necesario ingresar el monto.',
+        checkboxDisablesInput: true
       });
       if (paymentResult === null) return;
 
       const payment = typeof paymentResult === 'object' ? paymentResult.value : paymentResult;
       const cardPayment = typeof paymentResult === 'object' ? Boolean(paymentResult.checked) : false;
-      const paymentFloat = parseFloat(payment);
+      const paymentFloat = cardPayment ? 0 : parseFloat(payment);
 
-      if (Number.isNaN(paymentFloat) || paymentFloat <= 0) {
+      if (!cardPayment && (Number.isNaN(paymentFloat) || paymentFloat <= 0)) {
         await showAlert({
           title: 'Monto inválido',
           message: 'Ingresa un monto válido mayor a 0.',
@@ -347,7 +348,7 @@ const Sales = () => {
 
           return base;
         }),
-        paymentAmount: paymentFloat,
+        ...(cardPayment ? {} : { paymentAmount: paymentFloat }),
         cardPayment,
       };
 
@@ -364,10 +365,13 @@ const Sales = () => {
       const response = await saveSales(salePayload, isGlobalAdmin ? branchId : undefined);
       console.log("Venta guardada:", response);
 
+      const saleTotal = Number(response.totalAmount ?? calculateTotal());
+      const salePayment = Number(response.paymentAmount ?? (cardPayment ? saleTotal : paymentFloat));
+      const saleChange = Number(response.changeAmount ?? (salePayment - saleTotal));
       setSaleInfo({
-        total: response.totalAmount || calculateTotal(), // depende de tu API
-        payment: response.paymentAmount || paymentFloat,
-        change: response.changeAmount || (paymentFloat - calculateTotal()),
+        total: saleTotal,
+        payment: salePayment,
+        change: saleChange,
         cardPayment: Boolean(response.cardPayment ?? cardPayment),
       });
       completeActiveSale(completedSaleId);

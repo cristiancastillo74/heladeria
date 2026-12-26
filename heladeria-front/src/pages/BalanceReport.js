@@ -224,6 +224,16 @@ export default function BalanceReport() {
               ) : (
                 <p className="text-lg font-semibold text-red-600">${report.netBalance.toFixed(2)}</p>
               )}
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 border-t border-gray-200 pt-3 text-sm">
+                <p>
+                  <span className="text-gray-500">Tarjeta: </span>
+                  <strong className="text-primary">${(report.cardSales ?? 0).toFixed(2)}</strong>
+                </p>
+                <p>
+                  <span className="text-gray-500">Efectivo: </span>
+                  <strong className="text-green-700">${(report.cashSales ?? 0).toFixed(2)}</strong>
+                </p>
+              </div>
             </Card>
           </div>
 
