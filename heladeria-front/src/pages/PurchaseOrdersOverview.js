@@ -3,8 +3,25 @@ import axios from 'axios';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { PdfIcon } from '../assets/icons';
+import PdfExportDialog from '../component/PdfExportDialog';
 import { API_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import { useBranding } from '../context/BrandingContext';
+import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
+
+const PDF_COLUMNS = [
+  { key: 'type', label: 'Tipo', value: (row) => row.type },
+  { key: 'order', label: 'Pedido', value: (row) => row.order },
+  { key: 'code', label: 'Código', value: (row) => row.code },
+  { key: 'link', label: 'Vínculo', value: (row) => row.link },
+  { key: 'branch', label: 'Sucursal', value: (row) => row.branch },
+  { key: 'item', label: 'Artículo', value: (row) => row.item },
+  { key: 'stock', label: 'Existencia', value: (row) => row.stock },
+  { key: 'quantity', label: 'Cantidad', value: (row) => row.quantity },
+  { key: 'unitPrice', label: 'Precio unitario', value: (row) => row.unitPrice },
+  { key: 'subtotal', label: 'Subtotal', value: (row) => row.subtotal }
+];
+const DEFAULT_PDF_COLUMNS = PDF_COLUMNS.map((column) => column.key);
 
 const VAT_RATE = 0.13;
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
@@ -39,12 +56,17 @@ const linkedOrderLabel = (order) => {
 
 export default function PurchaseOrdersOverview() {
   const { activeBranchId, activeBranch } = useAuth();
+  const { branding } = useBranding();
   const [orders, setOrders] = useState([]);
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [selectedOrderKeys, setSelectedOrderKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [pdfRequest, setPdfRequest] = useState(null);
+  const [pdfColumns, setPdfColumns] = useState(DEFAULT_PDF_COLUMNS);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -134,36 +156,41 @@ export default function PurchaseOrdersOverview() {
     });
   };
 
-  const exportOrdersPdf = (ordersToExport, heading, filePrefix) => {
+  const exportOrdersPdf = async (ordersToExport, heading, filePrefix) => {
     const exportable = ordersToExport.filter((order) => order.includePrices);
     if (exportable.length === 0) return;
 
     const doc = new jsPDF('l', 'mm', 'a4');
     const pageWidth = doc.internal.pageSize.getWidth();
     const generatedAt = new Date();
+    const headerStartY = await drawReportHeader(doc, {
+      branding,
+      title: heading,
+      subtitleLines: [
+        `Sucursal: ${activeBranch?.name || 'Todas'}`,
+        `Generado: ${generatedAt.toLocaleString('es-SV')}`,
+        `Pedidos incluidos: ${exportable.length}`
+      ],
+      margin: 10
+    });
 
-    doc.setFontSize(18);
-    doc.text(heading, 14, 18);
-    doc.setFontSize(10);
-    doc.text(`Generado: ${generatedAt.toLocaleString('es-SV')}`, 14, 25);
-    doc.text(`Pedidos incluidos: ${exportable.length}`, 14, 31);
-
-    const body = exportable.flatMap((order) => order.items.map((item) => [
-      typeLabels[order.type],
-      `${order.title} (#${order.id})`,
-      order.code || '—',
-      order.linkedOrderId ? linkedOrderLabel(order) : '—',
-      order.branchName,
-      item.name,
-      `${Number(item.currentStock).toFixed(order.type === 'ICE_CREAM' ? 2 : 0)} ${item.unit}`,
-      String(Number(item.quantity)),
-      money(item.unitPrice),
-      money(Number(item.unitPrice || 0) * Number(item.quantity || 0))
-    ]));
+    const rows = exportable.flatMap((order) => order.items.map((item) => ({
+      type: typeLabels[order.type],
+      order: `${order.title} (#${order.id})`,
+      code: order.code || '—',
+      link: order.linkedOrderId ? linkedOrderLabel(order) : '—',
+      branch: order.branchName,
+      item: item.name,
+      stock: `${Number(item.currentStock).toFixed(order.type === 'ICE_CREAM' ? 2 : 0)} ${item.unit}`,
+      quantity: String(Number(item.quantity)),
+      unitPrice: money(item.unitPrice),
+      subtotal: money(Number(item.unitPrice || 0) * Number(item.quantity || 0))
+    })));
+    const { head, body } = buildPdfTable(PDF_COLUMNS, pdfColumns, rows);
 
     doc.autoTable({
-      startY: 37,
-      head: [['Tipo', 'Pedido', 'Código', 'Vínculo', 'Sucursal', 'Artículo', 'Existencia', 'Cantidad', 'Precio unitario', 'Subtotal']],
+      startY: headerStartY,
+      head,
       body,
       styles: { fontSize: 6.5, cellPadding: 1.5 },
       headStyles: { fillColor: [29, 106, 91] },
@@ -176,7 +203,7 @@ export default function PurchaseOrdersOverview() {
       pair.totals && pair.orders.every((order) => includedKeys.has(orderKey(order)))
     );
     const summaryHeight = 20 + (includedPairs.length ? includedPairs.length * 9 + 4 : 0);
-    if (summaryY + summaryHeight > doc.internal.pageSize.getHeight() - 10) {
+    if (summaryY + summaryHeight > doc.internal.pageSize.getHeight() - 12) {
       doc.addPage();
       summaryY = 20;
     }
@@ -206,22 +233,47 @@ export default function PurchaseOrdersOverview() {
     doc.text(`Total combinado: ${money(totals?.total)}`, pageWidth - 14, summaryY + 14, { align: 'right' });
     doc.setFont(undefined, 'normal');
 
+    drawReportFooter(doc, `Generado automáticamente por ${branding?.systemName || 'el sistema'} · Pedidos`, 10);
     doc.save(filePrefix);
   };
 
-  const exportCombinedPdf = () => {
+  const openCombinedPdfDialog = () => {
     if (selectedOrders.length === 0) return;
-    const date = new Date().toISOString().slice(0, 10);
-    exportOrdersPdf(selectedOrders, 'Pedidos combinados', `pedidos_combinados_${date}.pdf`);
+    setPdfRequest({ type: 'combined' });
+    setPdfDialogOpen(true);
   };
 
-  const exportLinkedPairPdf = (pair) => {
+  const openLinkedPairPdfDialog = (pair) => {
     if (!pair.totals) return;
-    const suffix = pair.orders
-      .map((order) => order.code || order.id)
-      .join('_')
-      .replace(/[^\w.-]+/g, '-');
-    exportOrdersPdf(pair.orders, 'Pedido de productos y helados vinculado', `pedido_vinculado_${suffix}.pdf`);
+    setPdfRequest({ type: 'pair', pair });
+    setPdfDialogOpen(true);
+  };
+
+  const confirmPdfExport = async () => {
+    if (!pdfRequest) return;
+    setPdfBusy(true);
+    try {
+      if (pdfRequest.type === 'combined') {
+        const date = new Date().toISOString().slice(0, 10);
+        await exportOrdersPdf(selectedOrders, 'Pedidos combinados', `pedidos_combinados_${date}.pdf`);
+      } else if (pdfRequest.pair) {
+        const suffix = pdfRequest.pair.orders
+          .map((order) => order.code || order.id)
+          .join('_')
+          .replace(/[^\w.-]+/g, '-');
+        await exportOrdersPdf(
+          pdfRequest.pair.orders,
+          'Pedido de productos y helados vinculado',
+          `pedido_vinculado_${suffix}.pdf`
+        );
+      }
+      setPdfDialogOpen(false);
+      setPdfRequest(null);
+    } catch (exportError) {
+      setError('No se pudo generar el PDF de pedidos.');
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   return (
@@ -273,7 +325,7 @@ export default function PurchaseOrdersOverview() {
                     ))}
                   </div>
                   {pair.totals && (
-                    <button className="btn btn-outline btn-primary btn-sm" onClick={() => exportLinkedPairPdf(pair)}>
+                    <button className="btn btn-outline btn-primary btn-sm" onClick={() => openLinkedPairPdfDialog(pair)}>
                       <PdfIcon className="h-4 w-4" />
                       PDF combinado
                     </button>
@@ -307,7 +359,7 @@ export default function PurchaseOrdersOverview() {
             </div>
             <div className="flex flex-wrap gap-2">
               {combinedTotals && (
-                <button className="btn btn-outline btn-primary btn-sm" onClick={exportCombinedPdf}>
+                <button className="btn btn-outline btn-primary btn-sm" onClick={openCombinedPdfDialog}>
                   <PdfIcon className="h-4 w-4" />
                   PDF combinado
                 </button>
@@ -421,6 +473,18 @@ export default function PurchaseOrdersOverview() {
           </section>
         </div>
       )}
+
+      <PdfExportDialog
+        open={pdfDialogOpen}
+        title={pdfRequest?.type === 'combined' ? 'Pedidos combinados' : 'Pedido vinculado'}
+        description="Desmarca las columnas que no quieres que se muestren en el PDF de pedidos."
+        groups={[{ columns: PDF_COLUMNS }]}
+        selected={pdfColumns}
+        onChange={setPdfColumns}
+        onCancel={() => { if (!pdfBusy) { setPdfDialogOpen(false); setPdfRequest(null); } }}
+        onConfirm={confirmPdfExport}
+        busy={pdfBusy}
+      />
     </main>
   );
 }

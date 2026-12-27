@@ -5,14 +5,16 @@ import Input from '../component/ui/Input';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell, Legend } from "recharts";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
-import logo from "../assets/imagenes/logo.jpeg"; // ✅ tu import
 import { PdfIcon } from "../assets/icons";
 import axios from "axios";
 import BranchFilter from '../component/BranchFilter';
 import { API_URL } from '../config/api';
 import { showAlert } from "../component/DialogHost";
+import { useBranding } from '../context/BrandingContext';
+import { drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 
 export default function BalanceReport() {
+  const { branding } = useBranding();
 
   // Obtener fecha actual
   const today = new Date();
@@ -78,23 +80,15 @@ export default function BalanceReport() {
   if (!reportElement) return;
 
   const pdf = new jsPDF("p", "mm", "a4");
-  const pageWidth = pdf.internal.pageSize.getWidth();
-  let yPosition = 10;
-
-  // Logo
-  if (logo) {
-    pdf.addImage(logo, "PNG", pageWidth / 2 - 20, yPosition, 35, 35);
-    yPosition += 40;
-  }
-
-  pdf.setFontSize(18);
-  pdf.text("Reporte de Balance", pageWidth / 2, yPosition, { align: "center" });
-  yPosition += 10;
-
-  pdf.setFontSize(12);
-  pdf.text(`Desde: ${startDate}  Hasta: ${endDate}`, pageWidth / 2, yPosition, { align: "center" });
-  pdf.text(`Gastos fijos: ${report.includeFixedExpenses ? "Incluidos" : "Excluidos"}`, pageWidth / 2, yPosition + 6, { align: "center" });
-  yPosition += 16;
+  const yPosition = await drawReportHeader(pdf, {
+    branding,
+    title: 'Reporte de Balance',
+    subtitleLines: [
+      `Desde: ${startDate}  Hasta: ${endDate}`,
+      `Gastos fijos: ${report.includeFixedExpenses ? "Incluidos" : "Excluidos"}`
+    ],
+    margin: 15
+  });
 
   try {
     // 1️⃣ Guardar los estilos originales
@@ -129,6 +123,7 @@ export default function BalanceReport() {
     const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
     pdf.addImage(imgData, "PNG", 15, yPosition, imgWidth, imgHeight);
+    drawReportFooter(pdf, `Generado automáticamente por ${branding?.systemName || 'el sistema'} · Balance`, 15);
     pdf.save(`Balance_${startDate}_a_${endDate}.pdf`);
 
     // 4️⃣ Restaurar estilos originales

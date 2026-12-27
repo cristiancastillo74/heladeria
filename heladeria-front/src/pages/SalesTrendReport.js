@@ -14,8 +14,39 @@ import {
   YAxis
 } from 'recharts';
 import BranchFilter from '../component/BranchFilter';
+import PdfExportDialog from '../component/PdfExportDialog';
 import { API_URL } from '../config/api';
 import { PdfIcon } from '../assets/icons';
+import { useBranding } from '../context/BrandingContext';
+import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
+
+const PDF_GROUPS = [
+  {
+    title: 'Resumen',
+    columns: [
+      { key: 'indicator', label: 'Indicador', value: (row) => row.indicator },
+      { key: 'result', label: 'Resultado', value: (row) => row.result }
+    ]
+  },
+  {
+    title: 'Ventas por intervalo',
+    columns: [
+      { key: 'interval', label: 'Intervalo', value: (row) => row.interval },
+      { key: 'intervalSales', label: 'Ventas', value: (row) => row.intervalSales },
+      { key: 'transactions', label: 'Transacciones', value: (row) => row.transactions }
+    ]
+  },
+  {
+    title: 'Estadísticas por día de la semana',
+    columns: [
+      { key: 'weekday', label: 'Día de semana', value: (row) => row.weekday },
+      { key: 'average', label: 'Promedio diario', value: (row) => row.average },
+      { key: 'total', label: 'Total acumulado', value: (row) => row.total },
+      { key: 'weekdaySales', label: 'Ventas', value: (row) => row.weekdaySales }
+    ]
+  }
+];
+const ALL_PDF_COLUMNS = PDF_GROUPS.flatMap((group) => group.columns.map((column) => column.key));
 
 const WEEKDAYS = [
   { index: 1, label: 'Lunes' },
@@ -122,6 +153,7 @@ const buildBuckets = (dailySales, startValue, endValue, granularity) => {
 };
 
 export default function SalesTrendReport() {
+  const { branding } = useBranding();
   const today = new Date();
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
   const [startDate, setStartDate] = useState(toInputDate(monthStart));
@@ -134,6 +166,9 @@ export default function SalesTrendReport() {
   const [hasReport, setHasReport] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [pdfColumns, setPdfColumns] = useState(ALL_PDF_COLUMNS);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const report = useMemo(() => {
     if (!hasReport || !startDate || !endDate || endDate < startDate) {
@@ -172,8 +207,14 @@ export default function SalesTrendReport() {
     }
   };
 
+  const openPdfDialog = () => {
+    if (!hasReport) return;
+    setPdfDialogOpen(true);
+  };
+
   const exportToPdf = async () => {
     if (!hasReport) return;
+    setPdfBusy(true);
 
     try {
       const doc = new jsPDF('p', 'mm', 'a4');
@@ -181,31 +222,38 @@ export default function SalesTrendReport() {
       const pageHeight = doc.internal.pageSize.getHeight();
       const margin = 14;
 
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.text('Tendencia de ventas', margin, 18);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10);
-      doc.text(`Período: ${startDate} a ${endDate}`, margin, 25);
-      doc.text(`Intervalo: ${GRANULARITIES.find((item) => item.value === granularity)?.label || ''}`, margin, 31);
-      doc.text(`Sucursal: ${branchId || 'Todas'}`, margin, 37);
-
-      doc.autoTable({
-        startY: 43,
-        head: [['Indicador', 'Resultado']],
-        body: [
-          ['Ventas del período', money(totalSales)],
-          ['Transacciones', String(saleCount)],
-          ['Promedio por venta', money(saleCount ? totalSales / saleCount : 0)],
-          ['Día con mayor promedio', `${bestWeekday?.label || '—'} (${money(bestWeekday?.average || 0)} por día)`],
-          ['Mayor venta acumulada', `${bestByTotal?.label || '—'} (${money(bestByTotal?.total || 0)})`]
+      let cursorY = await drawReportHeader(doc, {
+        branding,
+        title: 'Tendencia de ventas',
+        subtitleLines: [
+          `Período: ${startDate} a ${endDate}`,
+          `Intervalo: ${GRANULARITIES.find((item) => item.value === granularity)?.label || ''}`,
+          `Sucursal: ${branchId || 'Todas'}`
         ],
-        styles: { fontSize: 9 },
-        headStyles: { fillColor: [8, 127, 140] },
-        margin: { left: margin, right: margin }
+        margin
       });
 
-      let chartTop = doc.lastAutoTable.finalY + 10;
+      const summaryRows = [
+        { indicator: 'Ventas del período', result: money(totalSales) },
+        { indicator: 'Transacciones', result: String(saleCount) },
+        { indicator: 'Promedio por venta', result: money(saleCount ? totalSales / saleCount : 0) },
+        { indicator: 'Día con mayor promedio', result: `${bestWeekday?.label || '—'} (${money(bestWeekday?.average || 0)} por día)` },
+        { indicator: 'Mayor venta acumulada', result: `${bestByTotal?.label || '—'} (${money(bestByTotal?.total || 0)})` }
+      ];
+      const summaryTable = buildPdfTable(PDF_GROUPS[0].columns, pdfColumns, summaryRows);
+      if (summaryTable.visibleColumns.length) {
+        doc.autoTable({
+          startY: cursorY,
+          head: summaryTable.head,
+          body: summaryTable.body,
+          styles: { fontSize: 9 },
+          headStyles: { fillColor: [8, 127, 140] },
+          margin: { left: margin, right: margin }
+        });
+        cursorY = doc.lastAutoTable.finalY;
+      }
+
+      let chartTop = cursorY + 10;
       const chartWidth = pageWidth - margin * 2;
       const chartHeight = 76;
       if (chartTop + chartHeight + 20 > pageHeight - margin) {
@@ -264,35 +312,53 @@ export default function SalesTrendReport() {
       });
 
       const intervalTableStart = plotBottom + 13;
+      let nextTableStart = intervalTableStart;
       doc.setTextColor(25, 45, 55);
 
-      doc.autoTable({
-        startY: intervalTableStart,
-        head: [['Intervalo', 'Ventas', 'Transacciones']],
-        body: report.buckets.map((bucket) => [bucket.label, money(bucket.total), String(bucket.salesCount)]),
-        styles: { fontSize: 8 },
-        headStyles: { fillColor: [8, 127, 140] },
-        margin: { left: margin, right: margin }
-      });
+      const intervalRows = report.buckets.map((bucket) => ({
+        interval: bucket.label,
+        intervalSales: money(bucket.total),
+        transactions: String(bucket.salesCount)
+      }));
+      const intervalTable = buildPdfTable(PDF_GROUPS[1].columns, pdfColumns, intervalRows);
+      if (intervalTable.visibleColumns.length) {
+        doc.autoTable({
+          startY: nextTableStart,
+          head: intervalTable.head,
+          body: intervalTable.body,
+          styles: { fontSize: 8 },
+          headStyles: { fillColor: [8, 127, 140] },
+          margin: { left: margin, right: margin }
+        });
+        nextTableStart = doc.lastAutoTable.finalY + 6;
+      }
 
-      doc.autoTable({
-        startY: doc.lastAutoTable.finalY + 6,
-        head: [['Día de semana', 'Promedio diario', 'Total acumulado', 'Ventas']],
-        body: report.weekdayStats.map((weekday) => [
-          weekday.label,
-          money(weekday.average),
-          money(weekday.total),
-          String(weekday.saleCount)
-        ]),
-        styles: { fontSize: 8 },
-        headStyles: { fillColor: [217, 119, 50] },
-        margin: { left: margin, right: margin }
-      });
+      const weekdayRows = report.weekdayStats.map((weekday) => ({
+        weekday: weekday.label,
+        average: money(weekday.average),
+        total: money(weekday.total),
+        weekdaySales: String(weekday.saleCount)
+      }));
+      const weekdayTable = buildPdfTable(PDF_GROUPS[2].columns, pdfColumns, weekdayRows);
+      if (weekdayTable.visibleColumns.length) {
+        doc.autoTable({
+          startY: nextTableStart,
+          head: weekdayTable.head,
+          body: weekdayTable.body,
+          styles: { fontSize: 8 },
+          headStyles: { fillColor: [217, 119, 50] },
+          margin: { left: margin, right: margin }
+        });
+      }
 
+      drawReportFooter(doc, `Generado automáticamente por ${branding?.systemName || 'el sistema'} · Tendencia de ventas`, margin);
       doc.save(`tendencia_ventas_${startDate}_a_${endDate}.pdf`);
+      setPdfDialogOpen(false);
     } catch (exportError) {
       console.error('Error al exportar el informe de tendencia:', exportError);
       setError('No se pudo generar el PDF del informe.');
+    } finally {
+      setPdfBusy(false);
     }
   };
 
@@ -329,7 +395,7 @@ export default function SalesTrendReport() {
           {loading ? 'Consultando...' : 'Generar informe'}
         </button>
         {hasReport && (
-          <button className="btn btn-outline btn-error w-full" type="button" onClick={exportToPdf}>
+          <button className="btn btn-outline btn-error w-full" type="button" onClick={openPdfDialog}>
             <PdfIcon className="h-5 w-5" />
             Exportar PDF
           </button>
@@ -394,6 +460,18 @@ export default function SalesTrendReport() {
           </section>
         </>
       )}
+
+      <PdfExportDialog
+        open={pdfDialogOpen}
+        title="Tendencia de ventas"
+        description="Desmarca las columnas que no quieres que se muestren en las tablas del PDF."
+        groups={PDF_GROUPS}
+        selected={pdfColumns}
+        onChange={setPdfColumns}
+        onCancel={() => { if (!pdfBusy) setPdfDialogOpen(false); }}
+        onConfirm={exportToPdf}
+        busy={pdfBusy}
+      />
     </main>
   );
 }

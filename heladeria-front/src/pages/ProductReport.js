@@ -3,16 +3,30 @@ import axios from "axios";
 import * as XLSX from "xlsx"; // Importa xlsx
 import { jsPDF } from 'jspdf';  // Importar jsPDF correctamente
 import 'jspdf-autotable';       // Importar autoTable
-import logo from "../assets/imagenes/logo.jpeg"; // ✅ tu import
 import { ExcelIcon, PdfIcon } from "../assets/icons";
 import BranchFilter from '../component/BranchFilter';
+import PdfExportDialog from '../component/PdfExportDialog';
 import { API_URL } from "../config/api";
 import { showAlert } from "../component/DialogHost";
+import { useBranding } from '../context/BrandingContext';
+import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
+
+const PDF_COLUMNS = [
+  { key: 'product', label: 'Producto', value: (row) => row.product },
+  { key: 'category', label: 'Categoría', value: (row) => row.category },
+  { key: 'stock', label: 'Stock', value: (row) => row.stock },
+  { key: 'branch', label: 'Sucursal', value: (row) => row.branch }
+];
+const DEFAULT_PDF_COLUMNS = PDF_COLUMNS.map((column) => column.key);
 
 export default function ProductReport() {
+  const { branding } = useBranding();
   const [data, setData]                 = useState([]);
   const [totalAmount, setTotalAmount]   = useState(0);
   const [branchId, setBranchId]         = useState('');
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [pdfColumns, setPdfColumns]     = useState(DEFAULT_PDF_COLUMNS);
+  const [pdfBusy, setPdfBusy]           = useState(false);
   //const [startDate, setStartDate]       = useState("2025-10-01");
   //const [endDate, setEndDate]           = useState("2025-10-21");
   // Paginación
@@ -58,112 +72,53 @@ export default function ProductReport() {
 
 
 
-const exportToPDF = async () => {
-  console.log("Generando PDF...");
-
-   const rows = Array.isArray(data) ? data : data.content || [];
-
+const openPdfDialog = () => {
+  const rows = Array.isArray(data) ? data : data.content || [];
   if (!rows.length) {
     showAlert({ title: 'Sin datos', message: 'No hay datos para exportar.', variant: 'info' });
     return;
   }
+  setPdfDialogOpen(true);
+};
 
+const generatePDF = async () => {
+  const rows = Array.isArray(data) ? data : data.content || [];
+  if (!rows.length) {
+    showAlert({ title: 'Sin datos', message: 'No hay datos para exportar.', variant: 'info' });
+    return;
+  }
+  setPdfBusy(true);
 
   try {
     const doc = new jsPDF("p", "mm", "a4");
-    const pageWidth = doc.internal.pageSize.getWidth();
-
-    // === Convertir imagen importada a Base64 ===
-    const getBase64Image = (imgSrc) => {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.src = imgSrc;
-        img.crossOrigin = "anonymous";
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          canvas.width = img.width;
-          canvas.height = img.height;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0);
-          const dataURL = canvas.toDataURL("image/png");
-          resolve(dataURL);
-        };
-        img.onerror = (err) => reject(err);
-      });
-    };
-
-    // === Agregar logo ===
-    try {
-      const logoBase64 = await getBase64Image(logo);
-      doc.addImage(logoBase64, "PNG", 15, 10, 25, 25); // (x, y, width, height)
-    } catch (err) {
-      console.warn("⚠️ No se pudo cargar el logo:", err);
-    }
-
-    // === Encabezado ===
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(16);
-    doc.text("Reporte de Inventario de Productos", pageWidth / 2, 20, { align: "center" });
-    
-    const rows = Array.isArray(data) ? data : data.content || [];
     const firstBranch = rows.length > 0 ? rows[0].branch : "Sucursal no especificada";
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.text(firstBranch, pageWidth / 2, 26, { align: "center" });
-
     const today = new Date().toLocaleDateString("es-ES", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
     });
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(11);
-    doc.text(`emitido: ${today}`, pageWidth / 2, 32, { align: "center" });
-
-    doc.setDrawColor(100);
-    doc.line(10, 35, pageWidth - 10, 35);
+    const headerStartY = await drawReportHeader(doc, {
+      branding,
+      title: 'Reporte de Inventario de Productos',
+      subtitleLines: [`Sucursal: ${firstBranch}`, `Emitido: ${today}`]
+    });
 
     // === Datos ===
-    const allData = [];
-    rows.forEach((row) => {
-      allData.push([row.product, row.category, row.stock, row.branch]);
-    });
+    const { head, body } = buildPdfTable(PDF_COLUMNS, pdfColumns, rows);
 
-
-     doc.autoTable({
-      startY: 40,
-      head: [["Producto", "Categoría", "Stock", "Sucursal"]],
-      body: allData,
+    doc.autoTable({
+      startY: headerStartY,
+      head,
+      body,
       styles: { fontSize: 9, halign: "center", valign: "middle" },
       headStyles: { fillColor: [41, 128, 185], textColor: 255, fontStyle: "bold" },
       alternateRowStyles: { fillColor: [245, 245, 245] },
       theme: "grid",
     });
 
-
-    // === Pie de página ===
-    const pageCount = doc.internal.getNumberOfPages();
-    for (let i = 1; i <= pageCount; i++) {
-      doc.setPage(i);
-      doc.setFontSize(9);
-      doc.text(
-        `Página ${i} de ${pageCount}`,
-        pageWidth - 20,
-        doc.internal.pageSize.getHeight() - 10,
-        { align: "right" }
-      );
-      doc.text(
-        "Generado automáticamente por el sistema de inventarios",
-        15,
-        doc.internal.pageSize.getHeight() - 10
-      );
-    }
-
-    // === Guardar PDF ===
+    drawReportFooter(doc, 'Generado automáticamente por el sistema de inventarios');
     doc.save(`reporte_inventario_producto.pdf`);
-    console.log("✅ PDF generado correctamente.");
+    setPdfDialogOpen(false);
   } catch (err) {
     console.error("❌ Error al generar PDF:", err);
     showAlert({
@@ -171,6 +126,8 @@ const exportToPDF = async () => {
       message: 'Ocurrió un error al generar el PDF. Revisa la consola para más detalles.',
       variant: 'error'
     });
+  } finally {
+    setPdfBusy(false);
   }
 };
 
@@ -271,13 +228,24 @@ const exportToPDF = async () => {
 
       {/* Botones de exportación */}
       <div className="flex justify-between mt-6">
-        <button className="btn btn-outline btn-error" onClick={exportToPDF}>
+        <button className="btn btn-outline btn-error" onClick={openPdfDialog}>
           <PdfIcon className="w-5 h-5 text-current " />
           Exportar a PDF</button>
         <button className='btn btn-outline btn-success' onClick={exportToExcel}>
           <ExcelIcon className="w-5 h-5 text-current " />
          Exportar a Excel </button>
       </div>
+
+      <PdfExportDialog
+        open={pdfDialogOpen}
+        title="Inventario de productos"
+        groups={[{ columns: PDF_COLUMNS }]}
+        selected={pdfColumns}
+        onChange={setPdfColumns}
+        onCancel={() => { if (!pdfBusy) setPdfDialogOpen(false); }}
+        onConfirm={generatePDF}
+        busy={pdfBusy}
+      />
     </div>
   );
 }

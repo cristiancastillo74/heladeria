@@ -6,7 +6,10 @@ import 'jspdf-autotable';
 import { DeleteIcon, EditIcon, ExcelIcon, PdfIcon } from '../assets/icons';
 import { API_URL } from '../config/api';
 import AuditLogButton from '../component/AuditLogButton';
+import PdfExportDialog from '../component/PdfExportDialog';
 import { useAuth } from '../context/AuthContext';
+import { useBranding } from '../context/BrandingContext';
+import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 const dateLabel = (value) => value ? new Date(value).toLocaleString('es-SV') : '';
@@ -81,6 +84,7 @@ export default function PurchaseOrderReport({ type }) {
   const linkedTypeName = isIceCream ? 'productos' : 'helados';
   const linkedTypeTitle = isIceCream ? 'pedido de productos' : 'pedido de helados';
   const { activeBranchId, activeBranch, availableBranches, hasPermission } = useAuth();
+  const { branding } = useBranding();
   const typeKey = isIceCream ? 'ice-creams' : 'products';
   const canViewOrders = hasPermission(`purchase-orders.${typeKey}.view`)
     || hasPermission('purchase-orders.overview.view');
@@ -106,6 +110,9 @@ export default function PurchaseOrderReport({ type }) {
   const [candidateSort, setCandidateSort] = useState({ key: 'currentStock', direction: 'asc' });
   const [detailSort, setDetailSort] = useState({ key: null, direction: 'asc' });
   const [savedSort, setSavedSort] = useState({ key: 'updatedAt', direction: 'desc' });
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [pdfColumns, setPdfColumns] = useState(['name', 'currentStock', 'quantity', 'unitPrice', 'subtotal']);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const canEditCurrentOrder = currentOrderId ? canUpdateOrders : canCreateOrders;
   const canSaveCurrentOrder = currentOrderId ? canUpdateOrders : canCreateOrders;
 
@@ -161,6 +168,29 @@ export default function PurchaseOrderReport({ type }) {
   const selectedLinkedOrder = useMemo(() => (
     linkSelectOptions.find((option) => String(option.id) === String(linkedOrderId)) || null
   ), [linkSelectOptions, linkedOrderId]);
+
+  const orderPdfColumns = useMemo(() => {
+    const columns = [
+      { key: 'name', label: 'Artículo', value: (item) => item.name },
+      {
+        key: 'currentStock',
+        label: 'Existencia',
+        value: (item) => `${Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} ${item.unit}`
+      },
+      { key: 'quantity', label: 'Cantidad a pedir', value: (item) => item.quantity }
+    ];
+    if (includePrices) {
+      columns.push(
+        { key: 'unitPrice', label: 'Precio unitario', value: (item) => money(item.unitPrice) },
+        {
+          key: 'subtotal',
+          label: 'Subtotal',
+          value: (item) => money(Number(item.unitPrice || 0) * Number(item.quantity || 0))
+        }
+      );
+    }
+    return columns;
+  }, [includePrices, isIceCream]);
 
   const loadOrders = async () => {
     const response = await axios.get(`${API_URL}/api/purchase-orders/${type}`);
@@ -397,46 +427,70 @@ export default function PurchaseOrderReport({ type }) {
     XLSX.writeFile(workbook, `${isIceCream ? 'pedido_helados' : 'pedido_productos'}_${exportSuffix}.xlsx`);
   };
 
-  const exportPdf = () => {
+  const openPdfDialog = () => {
     if (!selectedItems.length) return setError('Agrega artículos antes de exportar.');
-    const doc = new jsPDF('p', 'mm', 'a4');
-    const branchName = activeBranch?.name || '';
-    doc.setFontSize(18);
-    doc.text(orderTitle.trim() || title, 14, 18);
-    doc.setFontSize(11);
-    let headerY = 26;
-    doc.text(`Sucursal: ${branchName}`, 14, headerY);
-    headerY += 6;
-    doc.text(`Código: ${orderCode.trim() || '—'}`, 14, headerY);
-    headerY += 6;
-    doc.text(`Fecha: ${new Date().toLocaleDateString('es-SV')}`, 14, headerY);
-    if (selectedLinkedOrder) {
-      headerY += 6;
-      doc.text(`Vinculado con ${linkedTypeTitle}: ${formatLinkOption(selectedLinkedOrder)}`, 14, headerY);
-    }
-    const headers = ['Artículo', 'Existencia', 'Cantidad a pedir'];
-    if (includePrices) headers.push('Precio unitario', 'Subtotal');
-    const body = selectedItems.map((item) => {
-      const row = [item.name, `${Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} ${item.unit}`, String(item.quantity)];
-      if (includePrices) {
-        row.push(money(item.unitPrice), money(Number(item.unitPrice || 0) * Number(item.quantity || 0)));
-      }
-      return row;
+    const availableKeys = orderPdfColumns.map((column) => column.key);
+    setPdfColumns((current) => {
+      const next = current.filter((key) => availableKeys.includes(key));
+      return next.length ? next : availableKeys;
     });
-    doc.autoTable({ startY: headerY + 7, head: [headers], body, styles: { fontSize: 9 }, headStyles: { fillColor: [29, 106, 91] } });
-    if (includePrices) {
-      let summaryY = doc.lastAutoTable.finalY + 9;
-      if (summaryY + 18 > doc.internal.pageSize.getHeight() - 10) {
-        doc.addPage();
-        summaryY = 20;
-      }
-      doc.text(`Subtotal: ${money(total)}`, 14, summaryY);
-      doc.text(`IVA (13%): ${money(vat)}`, 14, summaryY + 7);
-      doc.setFont(undefined, 'bold');
-      doc.text(`Total con IVA: ${money(totalWithVat)}`, 14, summaryY + 14);
-      doc.setFont(undefined, 'normal');
+    setPdfDialogOpen(true);
+  };
+
+  const exportPdf = async () => {
+    if (!selectedItems.length) {
+      setError('Agrega artículos antes de exportar.');
+      setPdfDialogOpen(false);
+      return;
     }
-    doc.save(`${isIceCream ? 'pedido_helados' : 'pedido_productos'}_${exportSuffix}.pdf`);
+    setPdfBusy(true);
+    try {
+      const doc = new jsPDF('p', 'mm', 'a4');
+      const branchName = availableBranches.find((branch) =>
+        String(branch.id) === String(branchId)
+      )?.name || activeBranch?.name || '';
+      const subtitleLines = [
+        `Sucursal: ${branchName}`,
+        `Código: ${orderCode.trim() || '—'}`,
+        `Fecha: ${new Date().toLocaleDateString('es-SV')}`
+      ];
+      if (selectedLinkedOrder) {
+        subtitleLines.push(`Vinculado con ${linkedTypeTitle}: ${formatLinkOption(selectedLinkedOrder)}`);
+      }
+      const headerStartY = await drawReportHeader(doc, {
+        branding,
+        title: orderTitle.trim() || title,
+        subtitleLines
+      });
+
+      const { head, body } = buildPdfTable(orderPdfColumns, pdfColumns, selectedItems);
+      doc.autoTable({
+        startY: headerStartY,
+        head,
+        body,
+        styles: { fontSize: 9 },
+        headStyles: { fillColor: [29, 106, 91] }
+      });
+      if (includePrices) {
+        let summaryY = doc.lastAutoTable.finalY + 9;
+        if (summaryY + 18 > doc.internal.pageSize.getHeight() - 10) {
+          doc.addPage();
+          summaryY = 20;
+        }
+        doc.text(`Subtotal: ${money(total)}`, 14, summaryY);
+        doc.text(`IVA (13%): ${money(vat)}`, 14, summaryY + 7);
+        doc.setFont(undefined, 'bold');
+        doc.text(`Total con IVA: ${money(totalWithVat)}`, 14, summaryY + 14);
+        doc.setFont(undefined, 'normal');
+      }
+      drawReportFooter(doc, `Generado automáticamente por ${branding?.systemName || 'el sistema'} · Pedidos`);
+      doc.save(`${isIceCream ? 'pedido_helados' : 'pedido_productos'}_${exportSuffix}.pdf`);
+      setPdfDialogOpen(false);
+    } catch (exportError) {
+      setError('No se pudo generar el PDF del pedido.');
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   if (loading) return <p className="p-8 text-center">Cargando pedidos...</p>;
@@ -449,7 +503,7 @@ export default function PurchaseOrderReport({ type }) {
           <h1 className="mt-1 text-3xl font-semibold">{title}</h1>
         </div>
         <div className="flex gap-2">
-          <button className="btn btn-outline btn-error" onClick={exportPdf}><PdfIcon className="h-5 w-5" />PDF</button>
+          <button className="btn btn-outline btn-error" onClick={openPdfDialog}><PdfIcon className="h-5 w-5" />PDF</button>
           <button className="btn btn-outline btn-success" onClick={exportExcel}><ExcelIcon className="h-5 w-5" />Excel</button>
           {canSaveCurrentOrder && (
             <button className="btn btn-primary" onClick={saveOrder} disabled={saving}>{saving ? 'Guardando...' : currentOrderId ? 'Guardar cambios' : 'Guardar reporte'}</button>
@@ -629,6 +683,18 @@ export default function PurchaseOrderReport({ type }) {
           </table>
         </div> : <p className="text-sm text-base-content/60">Todavía no hay reportes guardados.</p>}
       </section>}
+
+      <PdfExportDialog
+        open={pdfDialogOpen}
+        title={orderTitle.trim() || title}
+        description="Desmarca las columnas que no quieres que se muestren en el PDF del pedido."
+        groups={[{ columns: orderPdfColumns }]}
+        selected={pdfColumns}
+        onChange={setPdfColumns}
+        onCancel={() => { if (!pdfBusy) setPdfDialogOpen(false); }}
+        onConfirm={exportPdf}
+        busy={pdfBusy}
+      />
     </main>
   );
 }
