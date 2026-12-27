@@ -10,6 +10,7 @@ import PdfExportDialog from '../component/PdfExportDialog';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
 import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
+import { formatQuantity, formatUnitOfMeasure } from '../utils/reportFormatters';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 const dateLabel = (value) => value ? new Date(value).toLocaleString('es-SV') : '';
@@ -111,7 +112,8 @@ export default function PurchaseOrderReport({ type }) {
   const [detailSort, setDetailSort] = useState({ key: null, direction: 'asc' });
   const [savedSort, setSavedSort] = useState({ key: 'updatedAt', direction: 'desc' });
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
-  const [pdfColumns, setPdfColumns] = useState(['name', 'currentStock', 'quantity', 'unitPrice', 'subtotal']);
+  const [pdfColumns, setPdfColumns] = useState(['name', 'currentStock', 'quantity', 'unit', 'unitPrice', 'subtotal']);
+  const [pdfIncludeFooter, setPdfIncludeFooter] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
   const canEditCurrentOrder = currentOrderId ? canUpdateOrders : canCreateOrders;
   const canSaveCurrentOrder = currentOrderId ? canUpdateOrders : canCreateOrders;
@@ -175,9 +177,14 @@ export default function PurchaseOrderReport({ type }) {
       {
         key: 'currentStock',
         label: 'Existencia',
-        value: (item) => `${Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} ${item.unit}`
+        value: (item) => Number(item.currentStock || 0).toFixed(isIceCream ? 2 : 0)
       },
-      { key: 'quantity', label: 'Cantidad a pedir', value: (item) => item.quantity }
+      { key: 'quantity', label: 'Cantidad a pedir', value: (item) => formatQuantity(item.quantity) },
+      {
+        key: 'unit',
+        label: 'Unidad de medida',
+        value: (item) => formatUnitOfMeasure(item.unit, isIceCream ? 'cilindro' : 'unidad')
+      }
     ];
     if (includePrices) {
       columns.push(
@@ -399,8 +406,9 @@ export default function PurchaseOrderReport({ type }) {
     const rows = selectedItems.map((item) => {
       const row = {
         Artículo: item.name,
-        Existencia: `${Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} ${item.unit}`,
-        'Cantidad a pedir': item.quantity
+        Existencia: Number(item.currentStock || 0).toFixed(isIceCream ? 2 : 0),
+        'Cantidad a pedir': formatQuantity(item.quantity),
+        'Unidad de medida': formatUnitOfMeasure(item.unit, isIceCream ? 'cilindro' : 'unidad')
       };
       if (includePrices) {
         row['Precio unitario'] = Number(item.unitPrice || 0);
@@ -409,10 +417,11 @@ export default function PurchaseOrderReport({ type }) {
       return row;
     });
     if (includePrices) {
-      rows.push({ Artículo: '', Existencia: '', 'Cantidad a pedir': '', 'Precio unitario': '', Subtotal: '' });
-      rows.push({ Artículo: 'Subtotal', Existencia: '', 'Cantidad a pedir': '', 'Precio unitario': '', Subtotal: total });
-      rows.push({ Artículo: 'IVA (13%)', Existencia: '', 'Cantidad a pedir': '', 'Precio unitario': '', Subtotal: vat });
-      rows.push({ Artículo: 'Total con IVA', Existencia: '', 'Cantidad a pedir': '', 'Precio unitario': '', Subtotal: totalWithVat });
+      const emptyRow = { Artículo: '', Existencia: '', 'Cantidad a pedir': '', 'Unidad de medida': '', 'Precio unitario': '', Subtotal: '' };
+      rows.push({ ...emptyRow });
+      rows.push({ ...emptyRow, Artículo: 'Subtotal', Subtotal: total });
+      rows.push({ ...emptyRow, Artículo: 'IVA (13%)', Subtotal: vat });
+      rows.push({ ...emptyRow, Artículo: 'Total con IVA', Subtotal: totalWithVat });
     }
     return rows;
   };
@@ -471,7 +480,7 @@ export default function PurchaseOrderReport({ type }) {
         styles: { fontSize: 9 },
         headStyles: { fillColor: [29, 106, 91] }
       });
-      if (includePrices) {
+      if (includePrices && pdfIncludeFooter) {
         let summaryY = doc.lastAutoTable.finalY + 9;
         if (summaryY + 18 > doc.internal.pageSize.getHeight() - 10) {
           doc.addPage();
@@ -617,6 +626,7 @@ export default function PurchaseOrderReport({ type }) {
                   <SortableTh label="Artículo" sortKey="name" sort={detailSort} onSort={(key) => toggleSort(setDetailSort, key)} />
                   <SortableTh label="Existencia" sortKey="currentStock" sort={detailSort} onSort={(key) => toggleSort(setDetailSort, key)} />
                   <SortableTh label="Cantidad" sortKey="quantity" sort={detailSort} onSort={(key) => toggleSort(setDetailSort, key)} />
+                  <th>Unidad de medida</th>
                   {includePrices && <>
                     <SortableTh label="Precio unit." sortKey="unitPrice" sort={detailSort} onSort={(key) => toggleSort(setDetailSort, key)} />
                     <SortableTh label="Subtotal" sortKey="subtotal" sort={detailSort} onSort={(key) => toggleSort(setDetailSort, key)} />
@@ -627,15 +637,21 @@ export default function PurchaseOrderReport({ type }) {
               <tbody>
                 {sortedSelectedItems.map((item) => <tr key={item.itemId}>
                   <td>{item.name}</td>
-                  <td>{Number(item.currentStock).toFixed(isIceCream ? 2 : 0)} {item.unit}</td>
-                  <td><input aria-label={`Cantidad ${item.name}`} type="number" min="0.5" step="0.5" disabled={!canEditCurrentOrder} className="input input-bordered input-sm w-24" value={item.quantity} onChange={(event) => updateLine(item.itemId, 'quantity', event.target.value)} /></td>
+                  <td>{Number(item.currentStock).toFixed(isIceCream ? 2 : 0)}</td>
+                  <td>
+                    <input aria-label={`Cantidad ${item.name}`} type="number" min="0.5" step="0.5" disabled={!canEditCurrentOrder} className="input input-bordered input-sm w-24" value={item.quantity} onChange={(event) => updateLine(item.itemId, 'quantity', event.target.value)} />
+                    {String(item.quantity) !== '' && Number(item.quantity) % 1 !== 0 && (
+                      <span className="mt-1 block text-xs text-base-content/60">{formatQuantity(item.quantity)}</span>
+                    )}
+                  </td>
+                  <td>{formatUnitOfMeasure(item.unit, isIceCream ? 'cilindro' : 'unidad')}</td>
                   {includePrices && <>
                     <td><input aria-label={`Precio ${item.name}`} type="number" min="0" step="0.01" disabled={!canEditCurrentOrder} className="input input-bordered input-sm w-28" value={item.unitPrice} onChange={(event) => updateLine(item.itemId, 'unitPrice', event.target.value)} /></td>
                     <td className="whitespace-nowrap">{money(Number(item.unitPrice || 0) * Number(item.quantity || 0))}</td>
                   </>}
                   <td><button className="btn btn-ghost btn-sm text-error" title="Quitar del pedido" disabled={!canEditCurrentOrder} onClick={() => removeLine(item.itemId)}><DeleteIcon className="h-4 w-4" /></button></td>
                 </tr>)}
-                {selectedItems.length === 0 && <tr><td colSpan={includePrices ? 6 : 4} className="py-8 text-center text-base-content/60">Aún no agregas artículos.</td></tr>}
+                {selectedItems.length === 0 && <tr><td colSpan={includePrices ? 7 : 5} className="py-8 text-center text-base-content/60">Aún no agregas artículos.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -691,6 +707,11 @@ export default function PurchaseOrderReport({ type }) {
         groups={[{ columns: orderPdfColumns }]}
         selected={pdfColumns}
         onChange={setPdfColumns}
+        footerToggle={includePrices ? {
+          label: 'Incluir pie de tabla (subtotal, IVA y total)',
+          checked: pdfIncludeFooter,
+          onChange: setPdfIncludeFooter
+        } : null}
         onCancel={() => { if (!pdfBusy) setPdfDialogOpen(false); }}
         onConfirm={exportPdf}
         busy={pdfBusy}

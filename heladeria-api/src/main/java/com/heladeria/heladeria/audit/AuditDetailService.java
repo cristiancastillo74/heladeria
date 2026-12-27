@@ -448,6 +448,7 @@ public class AuditDetailService {
         snapshot.add("nombre", "Nombre", value.getName());
         snapshot.add("codigo", "Código", value.getCode());
         snapshot.add("categoria", "Categoría", value.getCategory());
+        snapshot.add("unidadMedida", "Unidad de medida", value.getUnitOfMeasure());
         snapshot.add("estado", "Estado", value.getStatus());
         snapshot.add("precioVenta", "Precio de venta", value.getPrice(), money(value.getPrice()));
         snapshot.add("precioCompra", "Precio de compra", value.getPurchasePrice(), money(value.getPurchasePrice()));

@@ -11,6 +11,7 @@ export default function PdfExportDialog({
   onCancel,
   onConfirm,
   confirmLabel = 'Generar PDF',
+  footerToggle = null,
   busy = false
 }) {
   useEffect(() => {
@@ -86,6 +87,19 @@ export default function PdfExportDialog({
             </fieldset>
           ))}
         </div>
+
+        {footerToggle && (
+          <label className="mt-4 flex cursor-pointer items-start gap-2 rounded border border-base-300 p-3 text-sm">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-primary checkbox-sm mt-0.5 shrink-0"
+              checked={Boolean(footerToggle.checked)}
+              onChange={(event) => footerToggle.onChange(event.target.checked)}
+              disabled={busy}
+            />
+            <span className="min-w-0 break-words">{footerToggle.label}</span>
+          </label>
+        )}
 
         <p className="mt-4 text-xs text-base-content/60">
           Se mostrarán {selectedCount} de {allKeys.length} columnas.

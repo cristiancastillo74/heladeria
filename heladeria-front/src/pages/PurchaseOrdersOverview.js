@@ -8,6 +8,7 @@ import { API_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
 import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
+import { formatQuantity, formatUnitOfMeasure } from '../utils/reportFormatters';
 
 const PDF_COLUMNS = [
   { key: 'type', label: 'Tipo', value: (row) => row.type },
@@ -18,6 +19,7 @@ const PDF_COLUMNS = [
   { key: 'item', label: 'Artículo', value: (row) => row.item },
   { key: 'stock', label: 'Existencia', value: (row) => row.stock },
   { key: 'quantity', label: 'Cantidad', value: (row) => row.quantity },
+  { key: 'unit', label: 'Unidad de medida', value: (row) => row.unit },
   { key: 'unitPrice', label: 'Precio unitario', value: (row) => row.unitPrice },
   { key: 'subtotal', label: 'Subtotal', value: (row) => row.subtotal }
 ];
@@ -66,6 +68,7 @@ export default function PurchaseOrdersOverview() {
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [pdfRequest, setPdfRequest] = useState(null);
   const [pdfColumns, setPdfColumns] = useState(DEFAULT_PDF_COLUMNS);
+  const [pdfIncludeFooter, setPdfIncludeFooter] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
 
   useEffect(() => {
@@ -156,7 +159,7 @@ export default function PurchaseOrdersOverview() {
     });
   };
 
-  const exportOrdersPdf = async (ordersToExport, heading, filePrefix) => {
+  const exportOrdersPdf = async (ordersToExport, heading, filePrefix, includeFooter = true) => {
     const exportable = ordersToExport.filter((order) => order.includePrices);
     if (exportable.length === 0) return;
 
@@ -181,8 +184,9 @@ export default function PurchaseOrdersOverview() {
       link: order.linkedOrderId ? linkedOrderLabel(order) : '—',
       branch: order.branchName,
       item: item.name,
-      stock: `${Number(item.currentStock).toFixed(order.type === 'ICE_CREAM' ? 2 : 0)} ${item.unit}`,
-      quantity: String(Number(item.quantity)),
+      stock: Number(item.currentStock || 0).toFixed(order.type === 'ICE_CREAM' ? 2 : 0),
+      quantity: formatQuantity(item.quantity),
+      unit: formatUnitOfMeasure(item.unit, order.type === 'ICE_CREAM' ? 'cilindro' : 'unidad'),
       unitPrice: money(item.unitPrice),
       subtotal: money(Number(item.unitPrice || 0) * Number(item.quantity || 0))
     })));
@@ -197,41 +201,43 @@ export default function PurchaseOrdersOverview() {
       margin: { left: 10, right: 10 }
     });
 
-    let summaryY = doc.lastAutoTable.finalY + 10;
-    const includedKeys = new Set(exportable.map(orderKey));
-    const includedPairs = linkedPairs.filter((pair) =>
-      pair.totals && pair.orders.every((order) => includedKeys.has(orderKey(order)))
-    );
-    const summaryHeight = 20 + (includedPairs.length ? includedPairs.length * 9 + 4 : 0);
-    if (summaryY + summaryHeight > doc.internal.pageSize.getHeight() - 12) {
-      doc.addPage();
-      summaryY = 20;
-    }
-
-    if (includedPairs.length) {
-      doc.setFontSize(9);
-      for (const pair of includedPairs) {
-        const names = pair.orders
-          .map((order) => `${typeLabels[order.type]}: ${order.title}${order.code ? ` (${order.code})` : ''}`)
-          .join(' + ');
-        doc.text(`Pedidos vinculados — ${names}`, 14, summaryY);
-        doc.text(
-          `Subtotal ${money(pair.totals.subtotal)} · IVA (13%) ${money(pair.totals.vat)} · Total ${money(pair.totals.total)}`,
-          14,
-          summaryY + 4.5
-        );
-        summaryY += 9;
+    if (includeFooter) {
+      let summaryY = doc.lastAutoTable.finalY + 10;
+      const includedKeys = new Set(exportable.map(orderKey));
+      const includedPairs = linkedPairs.filter((pair) =>
+        pair.totals && pair.orders.every((order) => includedKeys.has(orderKey(order)))
+      );
+      const summaryHeight = 20 + (includedPairs.length ? includedPairs.length * 9 + 4 : 0);
+      if (summaryY + summaryHeight > doc.internal.pageSize.getHeight() - 12) {
+        doc.addPage();
+        summaryY = 20;
       }
-      summaryY += 4;
-    }
 
-    const totals = combineTotals(exportable);
-    doc.setFontSize(10);
-    doc.text(`Subtotal combinado: ${money(totals?.subtotal)}`, pageWidth - 14, summaryY, { align: 'right' });
-    doc.text(`IVA (13%): ${money(totals?.vat)}`, pageWidth - 14, summaryY + 7, { align: 'right' });
-    doc.setFont(undefined, 'bold');
-    doc.text(`Total combinado: ${money(totals?.total)}`, pageWidth - 14, summaryY + 14, { align: 'right' });
-    doc.setFont(undefined, 'normal');
+      if (includedPairs.length) {
+        doc.setFontSize(9);
+        for (const pair of includedPairs) {
+          const names = pair.orders
+            .map((order) => `${typeLabels[order.type]}: ${order.title}${order.code ? ` (${order.code})` : ''}`)
+            .join(' + ');
+          doc.text(`Pedidos vinculados — ${names}`, 14, summaryY);
+          doc.text(
+            `Subtotal ${money(pair.totals.subtotal)} · IVA (13%) ${money(pair.totals.vat)} · Total ${money(pair.totals.total)}`,
+            14,
+            summaryY + 4.5
+          );
+          summaryY += 9;
+        }
+        summaryY += 4;
+      }
+
+      const totals = combineTotals(exportable);
+      doc.setFontSize(10);
+      doc.text(`Subtotal combinado: ${money(totals?.subtotal)}`, pageWidth - 14, summaryY, { align: 'right' });
+      doc.text(`IVA (13%): ${money(totals?.vat)}`, pageWidth - 14, summaryY + 7, { align: 'right' });
+      doc.setFont(undefined, 'bold');
+      doc.text(`Total combinado: ${money(totals?.total)}`, pageWidth - 14, summaryY + 14, { align: 'right' });
+      doc.setFont(undefined, 'normal');
+    }
 
     drawReportFooter(doc, `Generado automáticamente por ${branding?.systemName || 'el sistema'} · Pedidos`, 10);
     doc.save(filePrefix);
@@ -255,7 +261,7 @@ export default function PurchaseOrdersOverview() {
     try {
       if (pdfRequest.type === 'combined') {
         const date = new Date().toISOString().slice(0, 10);
-        await exportOrdersPdf(selectedOrders, 'Pedidos combinados', `pedidos_combinados_${date}.pdf`);
+        await exportOrdersPdf(selectedOrders, 'Pedidos combinados', `pedidos_combinados_${date}.pdf`, pdfIncludeFooter);
       } else if (pdfRequest.pair) {
         const suffix = pdfRequest.pair.orders
           .map((order) => order.code || order.id)
@@ -264,7 +270,8 @@ export default function PurchaseOrdersOverview() {
         await exportOrdersPdf(
           pdfRequest.pair.orders,
           'Pedido de productos y helados vinculado',
-          `pedido_vinculado_${suffix}.pdf`
+          `pedido_vinculado_${suffix}.pdf`,
+          pdfIncludeFooter
         );
       }
       setPdfDialogOpen(false);
@@ -444,13 +451,14 @@ export default function PurchaseOrdersOverview() {
             )}
             <div className="overflow-x-auto rounded border border-base-300">
               <table className="table table-zebra min-w-[520px]">
-                <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad a pedir</th>{selectedOrder.includePrices && <><th>Precio unitario</th><th>Subtotal</th></>}</tr></thead>
+                <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad a pedir</th><th>Unidad de medida</th>{selectedOrder.includePrices && <><th>Precio unitario</th><th>Subtotal</th></>}</tr></thead>
                 <tbody>
                   {selectedOrder.items.map((item) => (
                     <tr key={`${item.itemId}-${item.name}`}>
                       <td>{item.name}</td>
-                      <td>{Number(item.currentStock).toFixed(selectedOrder.type === 'ICE_CREAM' ? 2 : 0)} {item.unit}</td>
-                      <td>{Number(item.quantity)}</td>
+                      <td>{Number(item.currentStock).toFixed(selectedOrder.type === 'ICE_CREAM' ? 2 : 0)}</td>
+                      <td>{formatQuantity(item.quantity)}</td>
+                      <td>{formatUnitOfMeasure(item.unit, selectedOrder.type === 'ICE_CREAM' ? 'cilindro' : 'unidad')}</td>
                       {selectedOrder.includePrices && <>
                         <td>{money(item.unitPrice)}</td>
                         <td>{money(Number(item.unitPrice || 0) * Number(item.quantity || 0))}</td>
@@ -481,6 +489,11 @@ export default function PurchaseOrdersOverview() {
         groups={[{ columns: PDF_COLUMNS }]}
         selected={pdfColumns}
         onChange={setPdfColumns}
+        footerToggle={{
+          label: 'Incluir pie de tabla (totales y resumen de pedidos vinculados)',
+          checked: pdfIncludeFooter,
+          onChange: setPdfIncludeFooter
+        }}
         onCancel={() => { if (!pdfBusy) { setPdfDialogOpen(false); setPdfRequest(null); } }}
         onConfirm={confirmPdfExport}
         busy={pdfBusy}

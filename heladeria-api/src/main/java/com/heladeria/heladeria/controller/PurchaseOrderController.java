@@ -53,6 +53,8 @@ public class PurchaseOrderController {
     private final CylinderInventoryRepository cylinderInventoryRepository;
     private final BranchRepository branchRepository;
     private final UserAccessService accessService;
+    private static final String DEFAULT_PRODUCT_UNIT = "unidad";
+    private static final String CYLINDER_UNIT = "cilindro";
 
     public PurchaseOrderController(
             PurchaseOrderRepository orderRepository,
@@ -192,7 +194,7 @@ public class PurchaseOrderController {
                     .map(product -> new PurchaseOrderCandidateDTO(
                             product.getId(), product.getName(),
                             stockByProduct.getOrDefault(product.getId(), 0).doubleValue(),
-                            "unidades", product.getPurchasePrice()))
+                            productUnit(product), product.getPurchasePrice()))
                     .sorted(Comparator.comparing(PurchaseOrderCandidateDTO::currentStock)
                             .thenComparing(PurchaseOrderCandidateDTO::name, String.CASE_INSENSITIVE_ORDER))
                     .toList();
@@ -208,7 +210,7 @@ public class PurchaseOrderController {
                 .map(cylinder -> new PurchaseOrderCandidateDTO(
                         cylinder.getId(), cylinder.getFlavor(),
                         stockByCylinder.getOrDefault(cylinder.getId(), 0.0),
-                        "cilindros equivalentes", cylinder.getPurchasePrice()))
+                        CYLINDER_UNIT, cylinder.getPurchasePrice()))
                 .sorted(Comparator.comparing(PurchaseOrderCandidateDTO::currentStock)
                         .thenComparing(PurchaseOrderCandidateDTO::name, String.CASE_INSENSITIVE_ORDER))
                 .toList();
@@ -246,6 +248,7 @@ public class PurchaseOrderController {
             item.setPurchaseOrder(order);
             item.setItemName(candidate.name());
             item.setCurrentStock(candidate.currentStock());
+            item.setUnitOfMeasure(candidate.unit());
             item.setRequestedQuantity(lineRequest.quantity());
             item.setUnitPrice(request.includePrices() ? price : null);
             if (order.getType() == PurchaseOrderType.PRODUCT) {
@@ -407,6 +410,21 @@ public class PurchaseOrderController {
         }
     }
 
+    private String productUnit(Product product) {
+        if (product == null) return DEFAULT_PRODUCT_UNIT;
+        String unit = product.getUnitOfMeasure();
+        return unit == null || unit.isBlank() ? DEFAULT_PRODUCT_UNIT : unit.trim();
+    }
+
+    private String itemUnit(PurchaseOrderItem item, PurchaseOrder order) {
+        String unit = item.getUnitOfMeasure();
+        if (unit != null && !unit.isBlank()) return unit.trim();
+        if (order.getType() == PurchaseOrderType.PRODUCT) {
+            return item.getProduct() != null ? productUnit(item.getProduct()) : DEFAULT_PRODUCT_UNIT;
+        }
+        return CYLINDER_UNIT;
+    }
+
     private String typeKey(PurchaseOrderType type) {
         return type == PurchaseOrderType.PRODUCT ? "products" : "ice-creams";
     }
@@ -438,7 +456,7 @@ public class PurchaseOrderController {
                 .map(item -> new PurchaseOrderItemResponseDTO(
                         item.getProduct() != null ? item.getProduct().getId() : item.getCylinder().getId(),
                         item.getItemName(), item.getCurrentStock(),
-                        order.getType() == PurchaseOrderType.PRODUCT ? "unidades" : "cilindros equivalentes",
+                        itemUnit(item, order),
                         item.getRequestedQuantity(), item.getUnitPrice()))
                 .toList();
         PurchaseOrder linked = order.getLinkedOrder();

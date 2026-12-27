@@ -18,7 +18,7 @@ const Products = () => {
     const [categories, setCategories]           = useState([]);
     const [filters, setFilters]                 = useState({ name: '', code: '', category: '' });
     const [productStatuses, setProductStatuses] = useState([]);
-    const [currentProduct, setCurrentProduct]   = useState({ name: "", category: "", price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
+    const [currentProduct, setCurrentProduct]   = useState({ name: "", code: "", category: "", unitOfMeasure: "unidad", status: "", price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
     const [isEditing, setIsEditing]             = useState(false); // false = crear, true = editar
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
@@ -61,13 +61,13 @@ const Products = () => {
 
 
     const openCreateModal = () => {
-      setCurrentProduct({ name: "",code: "", category: "", status: productStatuses[0] || 'ACTIVO', price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
+      setCurrentProduct({ name: "", code: "", category: "", unitOfMeasure: "unidad", status: productStatuses[0] || 'ACTIVO', price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
       setIsEditing(false);
       document.getElementById("product_modal").showModal();
     };
 
     const openEditModal = (product) => {
-      setCurrentProduct(product);
+      setCurrentProduct({ ...product, unitOfMeasure: product.unitOfMeasure || 'unidad' });
       setIsEditing(true);
       document.getElementById("product_modal").showModal();
     };
@@ -79,7 +79,7 @@ const Products = () => {
         const updated = await getProducts();
         setProducts(updated);
         document.getElementById("product_modal").close();
-        setCurrentProduct({ name: "",code: "", category: "", status: productStatuses[0] || 'ACTIVO', price: "", purchasePrice: "", ballsPerUnit: "" });
+        setCurrentProduct({ name: "", code: "", category: "", unitOfMeasure: "unidad", status: productStatuses[0] || 'ACTIVO', price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
       } catch (err) {
         console.error("Error al guardar producto:", err);
       }
@@ -143,6 +143,7 @@ return (
           'ESTADO',
           '¿ES HELADO?',
           'CATEGORIA',
+          'UNIDAD DE MEDIDA',
           'PRECIO VENTA',
           'PRECIO COMPRA',
           'BOLAS POR UNI',
@@ -172,6 +173,7 @@ return (
               {product.isIceCream ? "Sí" : "No"}
             </td>
             <td className="text-center">{product.category}</td>
+            <td className="text-center">{product.unitOfMeasure || 'unidad'}</td>
             <td className="text-center">$ {product.price}</td>
             <td className="text-center">
               {product.purchasePrice == null
@@ -227,6 +229,7 @@ return (
           { label: 'ESTADO', key: 'status', type: 'string' },
           { label: '¿ES HELADO?', key: 'isIceCream', type: 'string' },
           { label: 'CATEGORIA', key: 'category', type: 'string' },
+          { label: 'UNIDAD DE MEDIDA', key: 'unitOfMeasure', type: 'string' },
           { label: 'PRECIO VENTA', key: 'price', type: 'number' },
           { label: 'PRECIO COMPRA', key: 'purchasePrice', type: 'number' },
           { label: 'BOLAS POR UNI', key: 'ballsPerUnit', type: 'number' }
@@ -304,6 +307,35 @@ return (
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="label">
+              <span className="label-text">Unidad de medida</span>
+            </label>
+            <input
+              type="text"
+              list="product-unit-measure-options"
+              placeholder="Ej. unidad, cilindro, paquete"
+              className="input input-bordered w-full"
+              value={currentProduct.unitOfMeasure ?? ''}
+              onChange={(e) =>
+                setCurrentProduct({
+                  ...currentProduct,
+                  unitOfMeasure: e.target.value
+                })
+              }
+              required
+            />
+            <datalist id="product-unit-measure-options">
+              <option value="unidad" />
+              <option value="cilindro" />
+              <option value="paquete" />
+              <option value="caja" />
+              <option value="bolsa" />
+              <option value="docena" />
+              <option value="libra" />
+            </datalist>
           </div>
 
           <div>

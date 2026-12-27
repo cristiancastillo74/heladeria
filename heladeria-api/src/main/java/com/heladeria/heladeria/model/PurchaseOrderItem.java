@@ -36,6 +36,7 @@ public class PurchaseOrderItem {
 
     private String itemName;
     private Double currentStock;
+    private String unitOfMeasure;
     private BigDecimal requestedQuantity;
     private BigDecimal unitPrice;
 }

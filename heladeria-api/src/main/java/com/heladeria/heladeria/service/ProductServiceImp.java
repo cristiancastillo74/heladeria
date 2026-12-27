@@ -37,6 +37,14 @@ public class ProductServiceImp implements ProductService{
                 || !statusRepository.existsByNameIgnoreCase(product.getStatus())) {
             throw new IllegalArgumentException("Selecciona un estado de producto existente");
         }
+        String unitOfMeasure = product.getUnitOfMeasure();
+        unitOfMeasure = unitOfMeasure == null || unitOfMeasure.isBlank()
+                ? "unidad"
+                : unitOfMeasure.trim();
+        if (unitOfMeasure.length() > 60) {
+            throw new IllegalArgumentException("La unidad de medida no puede superar 60 caracteres");
+        }
+        product.setUnitOfMeasure(unitOfMeasure);
         return productRepository.save(product);
     }
 

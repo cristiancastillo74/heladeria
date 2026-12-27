@@ -32,6 +32,8 @@ public class Product {
 
     private String category;
 
+    private String unitOfMeasure;
+
     private String status;
 
     private Integer lowStockThreshold = 0;
