@@ -16,6 +16,7 @@ export default function Navbar() {
   } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const [productsOpen, setProductsOpen] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
@@ -27,7 +28,9 @@ export default function Navbar() {
     'menu.reports.sales-trend',
     'menu.reports.balance',
     'menu.reports.inventory-products',
-    'menu.reports.inventory-cylinders',
+    'menu.reports.inventory-cylinders'
+  );
+  const canSeeOrders = hasAnyPermission(
     'menu.reports.orders.products',
     'menu.reports.orders.ice-creams',
     'menu.reports.orders.overview'
@@ -45,6 +48,7 @@ export default function Navbar() {
   const closeMenu = () => {
     setMenuOpen(false);
     setReportsOpen(false);
+    setOrdersOpen(false);
     setProductsOpen(false);
     setInventoryOpen(false);
     setSecurityOpen(false);
@@ -201,7 +205,37 @@ export default function Navbar() {
                     </Link>
                   </li>
                 )}
+              </ul>
+            )}
+          </div>
+        )}
 
+        {canSeeOrders && (
+          <div className="relative w-full xl:w-auto">
+            <button
+              type="button"
+              onClick={() => setOrdersOpen(!ordersOpen)}
+              className={`${linkClass} xl:w-auto`}
+              aria-expanded={ordersOpen}
+            >
+              Pedidos
+              <span className={`ml-2 transition-transform ${ordersOpen ? 'rotate-180' : ''}`}>
+                ⌄
+              </span>
+            </button>
+
+            {ordersOpen && (
+              <ul className="
+                relative xl:absolute
+                left-0 top-full
+                menu p-2
+                shadow-lg
+                bg-blue-700 text-white
+                rounded-box
+                w-full xl:w-60
+                mt-1
+                z-[60]
+              ">
                 {hasPermission('menu.reports.orders.products') && (
                   <li>
                     <Link to="/reports/orders/products" onClick={closeMenu}>

@@ -516,8 +516,11 @@ public class AuditDetailService {
         AuditSnapshot snapshot = new AuditSnapshot(Kind.PURCHASE_ORDER, value.getId());
         snapshot.add("tipo", "Tipo", value.getType(), enumDisplay(value.getType()));
         snapshot.add("titulo", "Título", value.getTitle());
+        snapshot.add("codigo", "Código", value.getOrderCode());
         snapshot.add("sucursal", "Sucursal", safeText(() -> value.getBranch() == null ? null : value.getBranch().getName()));
         snapshot.add("incluyePrecios", "Incluye precios", value.isIncludePrices(), booleanDisplay(value.isIncludePrices()));
+        snapshot.add("vinculo", "Pedido vinculado", null,
+                safeText(() -> purchaseOrderLinkSummary(value.getLinkedOrder())));
         snapshot.add("articulos", "Artículos", null, safeText(() -> purchaseOrderItemsSummary(value.getItems())));
         return snapshot;
     }
@@ -526,10 +529,25 @@ public class AuditDetailService {
         AuditSnapshot snapshot = new AuditSnapshot(Kind.PURCHASE_ORDER, value.id());
         snapshot.add("tipo", "Tipo", value.type(), enumDisplay(value.type()));
         snapshot.add("titulo", "Título", value.title());
+        snapshot.add("codigo", "Código", value.code());
         snapshot.add("sucursal", "Sucursal", value.branchName());
         snapshot.add("incluyePrecios", "Incluye precios", value.includePrices(), booleanDisplay(value.includePrices()));
+        snapshot.add("vinculo", "Pedido vinculado", value.linkedOrderId(),
+                safeText(() -> purchaseOrderLinkSummary(value.linkedOrderType(),
+                        value.linkedOrderTitle(), value.linkedOrderCode())));
         snapshot.add("articulos", "Artículos", null, safeText(() -> purchaseOrderItemsSummaryFromDto(value.items())));
         return snapshot;
+    }
+
+    private String purchaseOrderLinkSummary(PurchaseOrder linked) {
+        if (linked == null) return null;
+        return purchaseOrderLinkSummary(linked.getType(), linked.getTitle(), linked.getOrderCode());
+    }
+
+    private String purchaseOrderLinkSummary(PurchaseOrderType type, String title, String code) {
+        if (type == null) return null;
+        String label = enumDisplay(type) + ": " + (title == null || title.isBlank() ? "Sin título" : title);
+        return code == null || code.isBlank() ? label : label + " (" + code + ")";
     }
 
     private AuditSnapshot snapshotUser(User value) {

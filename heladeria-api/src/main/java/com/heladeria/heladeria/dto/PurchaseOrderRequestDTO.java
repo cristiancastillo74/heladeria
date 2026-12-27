@@ -7,6 +7,10 @@ import java.util.List;
 public record PurchaseOrderRequestDTO(
         @NotNull Long branchId,
         String title,
+        String code,
         boolean includePrices,
-        @NotNull @Valid List<PurchaseOrderItemRequestDTO> items
+        @NotNull @Valid List<PurchaseOrderItemRequestDTO> items,
+        Long linkedOrderId,
+        String linkedOrderTitle,
+        String linkedOrderCode
 ) {}

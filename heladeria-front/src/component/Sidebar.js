@@ -37,6 +37,16 @@ function NavIcon({ name, className = 'h-5 w-5' }) {
           <path d="M16 16v-6" />
         </svg>
       );
+    case 'orders':
+      return (
+        <svg {...common}>
+          <rect x="5" y="4" width="14" height="17" rx="2" />
+          <path d="M9 4.5V3h6v1.5" />
+          <path d="M9 10h6" />
+          <path d="M9 14h6" />
+          <path d="M9 18h4" />
+        </svg>
+      );
     case 'sales':
       return (
         <svg {...common}>
@@ -119,14 +129,21 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggle
       { label: 'Tendencia de ventas', to: '/reports/sales/trend', show: hasPermission('menu.reports.sales-trend') },
       { label: 'Balance Mensual', to: '/reports/balance', show: hasPermission('menu.reports.balance') },
       { label: 'Inventario de Productos', to: '/reports/products', show: hasPermission('menu.reports.inventory-products') },
-      { label: 'Inventario de Helados', to: '/reports/cylinders', show: hasPermission('menu.reports.inventory-cylinders') },
+      { label: 'Inventario de Helados', to: '/reports/cylinders', show: hasPermission('menu.reports.inventory-cylinders') }
+    ].filter((child) => child.show);
+
+    if (hasPermission('menu.reports') && reportChildren.length > 0) {
+      items.push({ key: 'reports', label: 'Reportería', icon: 'reports', children: reportChildren });
+    }
+
+    const orderChildren = [
       { label: 'Pedido de productos', to: '/reports/orders/products', show: hasPermission('menu.reports.orders.products') },
       { label: 'Pedido de helados', to: '/reports/orders/ice-creams', show: hasPermission('menu.reports.orders.ice-creams') },
       { label: 'Consulta de pedidos', to: '/reports/orders', show: hasPermission('menu.reports.orders.overview') }
     ].filter((child) => child.show);
 
-    if (hasPermission('menu.reports') && reportChildren.length > 0) {
-      items.push({ key: 'reports', label: 'Reportería', icon: 'reports', children: reportChildren });
+    if (orderChildren.length > 0) {
+      items.push({ key: 'orders', label: 'Pedidos', icon: 'orders', children: orderChildren });
     }
 
     if (hasPermission('menu.sales.create')) {

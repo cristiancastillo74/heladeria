@@ -3,6 +3,7 @@ package com.heladeria.heladeria.controller;
 import com.heladeria.heladeria.dto.PurchaseOrderCandidateDTO;
 import com.heladeria.heladeria.dto.PurchaseOrderItemRequestDTO;
 import com.heladeria.heladeria.dto.PurchaseOrderItemResponseDTO;
+import com.heladeria.heladeria.dto.PurchaseOrderLinkOptionDTO;
 import com.heladeria.heladeria.dto.PurchaseOrderRequestDTO;
 import com.heladeria.heladeria.dto.PurchaseOrderResponseDTO;
 import com.heladeria.heladeria.model.Branch;
@@ -86,6 +87,33 @@ public class PurchaseOrderController {
         return buildCandidates(type, scopedBranchId);
     }
 
+    @GetMapping("/{type}/link-options")
+    public List<PurchaseOrderLinkOptionDTO> linkOptions(
+            @PathVariable PurchaseOrderType type,
+            @RequestParam Long branchId,
+            Authentication authentication) {
+        User actor = accessService.actor(authentication);
+        PurchaseOrderType targetType = oppositeType(type);
+        accessService.requireAnyPermission(actor,
+                viewPermission(type), createPermission(type), updatePermission(type),
+                viewPermission(targetType), "purchase-orders.overview.view");
+        Long scopedBranchId = accessService.resolveBranchScope(actor, branchId);
+        if (scopedBranchId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona una sucursal");
+        }
+        findBranch(scopedBranchId);
+        return orderRepository.findByTypeAndBranch_IdOrderByTitleAsc(targetType, scopedBranchId).stream()
+                .map(order -> new PurchaseOrderLinkOptionDTO(
+                        order.getId(), order.getTitle(), order.getOrderCode(),
+                        order.getLinkedOrder() == null ? null : order.getLinkedOrder().getId()))
+                .sorted(Comparator
+                        .comparing((PurchaseOrderLinkOptionDTO option) ->
+                                option.code() == null ? "" : option.code(), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(option ->
+                                option.title() == null ? "" : option.title(), String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
     @GetMapping("/{type}")
     public List<PurchaseOrderResponseDTO> list(
             @PathVariable PurchaseOrderType type,
@@ -129,7 +157,9 @@ public class PurchaseOrderController {
         order.setCreatedAt(LocalDateTime.now());
         order.setUpdatedAt(order.getCreatedAt());
         applyRequest(order, request);
-        return toResponse(orderRepository.save(order));
+        PurchaseOrder saved = orderRepository.save(order);
+        applyLink(saved, request, true);
+        return toResponse(orderRepository.save(saved));
     }
 
     @PutMapping("/{type}/{id}")
@@ -145,6 +175,7 @@ public class PurchaseOrderController {
         order.setBranch(resolveOrderBranch(actor, request.branchId()));
         order.setUpdatedAt(LocalDateTime.now());
         applyRequest(order, request);
+        applyLink(order, request, false);
         return toResponse(orderRepository.save(order));
     }
 
@@ -190,6 +221,11 @@ public class PurchaseOrderController {
         order.setTitle(request.title() == null || request.title().isBlank()
                 ? (order.getType() == PurchaseOrderType.PRODUCT ? "Pedido de productos" : "Pedido de helados")
                 : request.title().trim());
+        String orderCode = normalize(request.code());
+        if (orderCode != null && orderCode.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El código del pedido no puede superar 100 caracteres");
+        }
+        order.setOrderCode(orderCode);
         order.setIncludePrices(request.includePrices());
         order.getItems().clear();
 
@@ -221,6 +257,130 @@ public class PurchaseOrderController {
             }
             order.getItems().add(item);
         }
+    }
+
+    private void applyLink(PurchaseOrder order, PurchaseOrderRequestDTO request, boolean isNew) {
+        PurchaseOrderType targetType = oppositeType(order.getType());
+        PurchaseOrder target = null;
+        if (request.linkedOrderId() != null) {
+            target = orderRepository.findByIdAndType(request.linkedOrderId(), targetType)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "No se encontró un pedido de " + typeLabel(targetType) + " para vincular"));
+            if (target.getBranch() == null || order.getBranch() == null
+                    || !target.getBranch().getId().equals(order.getBranch().getId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El pedido a vincular debe pertenecer a la misma sucursal");
+            }
+        } else {
+            String linkedTitle = normalize(request.linkedOrderTitle());
+            String linkedCode = normalize(request.linkedOrderCode());
+            if ((linkedTitle == null) != (linkedCode == null)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Indica el nombre y el código del pedido para vincularlo");
+            }
+            if (linkedTitle != null) {
+                List<PurchaseOrder> matches = orderRepository
+                        .findByTypeAndBranch_IdAndTitleIgnoreCaseAndOrderCodeIgnoreCase(
+                                targetType, order.getBranch().getId(), linkedTitle, linkedCode);
+                if (matches.isEmpty()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "No se encontró un pedido de " + typeLabel(targetType)
+                                    + " con ese nombre y código en la sucursal seleccionada");
+                }
+                if (matches.size() > 1) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Hay más de un pedido de " + typeLabel(targetType)
+                                    + " con ese nombre y código; ajusta el código para identificar uno solo");
+                }
+                target = matches.get(0);
+            }
+        }
+        if (target == null) {
+            unlink(order);
+            return;
+        }
+
+        PurchaseOrder current = order.getLinkedOrder();
+        if (current != null && current.getId() != null && current.getId().equals(target.getId())) {
+            target.setLinkedOrder(order);
+            syncLinkedIdentity(order, target, request, isNew);
+            return;
+        }
+        PurchaseOrder existingTargetLink = target.getLinkedOrder();
+        if (existingTargetLink != null && (existingTargetLink.getId() == null
+                || !existingTargetLink.getId().equals(order.getId()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "El pedido de " + typeLabel(targetType) + " seleccionado ya está vinculado con otro pedido");
+        }
+
+        unlink(order);
+        order.setLinkedOrder(target);
+        target.setLinkedOrder(order);
+        syncLinkedIdentity(order, target, request, isNew);
+    }
+
+    private void syncLinkedIdentity(
+            PurchaseOrder order, PurchaseOrder target, PurchaseOrderRequestDTO request, boolean isNew) {
+        boolean titleProvided = request.title() != null && !request.title().isBlank();
+        String canonicalTitle;
+        if (titleProvided) {
+            canonicalTitle = order.getTitle();
+        } else if (isNew && target.getTitle() != null && !target.getTitle().isBlank()) {
+            canonicalTitle = target.getTitle();
+        } else {
+            canonicalTitle = order.getTitle();
+        }
+
+        String canonicalCode;
+        if (order.getOrderCode() != null) {
+            canonicalCode = order.getOrderCode();
+        } else if (isNew && target.getOrderCode() != null) {
+            canonicalCode = target.getOrderCode();
+        } else {
+            canonicalCode = null;
+        }
+
+        String nowTitle = order.getTitle();
+        String nowCode = order.getOrderCode();
+        String targetTitle = target.getTitle();
+        String targetCode = target.getOrderCode();
+        order.setTitle(canonicalTitle);
+        order.setOrderCode(canonicalCode);
+        target.setTitle(canonicalTitle);
+        target.setOrderCode(canonicalCode);
+        if (!java.util.Objects.equals(nowTitle, canonicalTitle)
+                || !java.util.Objects.equals(nowCode, canonicalCode)) {
+            order.setUpdatedAt(LocalDateTime.now());
+        }
+        if (!java.util.Objects.equals(targetTitle, canonicalTitle)
+                || !java.util.Objects.equals(targetCode, canonicalCode)) {
+            target.setUpdatedAt(LocalDateTime.now());
+        }
+    }
+
+    private void unlink(PurchaseOrder order) {
+        PurchaseOrder current = order.getLinkedOrder();
+        order.setLinkedOrder(null);
+        if (current == null || current.getLinkedOrder() == null) return;
+        PurchaseOrder currentLink = current.getLinkedOrder();
+        if (currentLink.getId() == null || order.getId() == null
+                || currentLink.getId().equals(order.getId())) {
+            current.setLinkedOrder(null);
+        }
+    }
+
+    private String normalize(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private PurchaseOrderType oppositeType(PurchaseOrderType type) {
+        return type == PurchaseOrderType.PRODUCT ? PurchaseOrderType.ICE_CREAM : PurchaseOrderType.PRODUCT;
+    }
+
+    private String typeLabel(PurchaseOrderType type) {
+        return type == PurchaseOrderType.PRODUCT ? "productos" : "helados";
     }
 
     private Branch resolveOrderBranch(User actor, Long requestedBranchId) {
@@ -281,9 +441,15 @@ public class PurchaseOrderController {
                         order.getType() == PurchaseOrderType.PRODUCT ? "unidades" : "cilindros equivalentes",
                         item.getRequestedQuantity(), item.getUnitPrice()))
                 .toList();
+        PurchaseOrder linked = order.getLinkedOrder();
         return new PurchaseOrderResponseDTO(
-                order.getId(), order.getType(), order.getTitle(), order.getBranch().getId(),
-                order.getBranch().getName(), order.isIncludePrices(), order.getCreatedAt(),
-                order.getUpdatedAt(), order.getCreatedBy().getUsername(), items);
+                order.getId(), order.getType(), order.getTitle(), order.getOrderCode(),
+                order.getBranch().getId(), order.getBranch().getName(), order.isIncludePrices(),
+                order.getCreatedAt(), order.getUpdatedAt(), order.getCreatedBy().getUsername(),
+                linked == null ? null : linked.getId(),
+                linked == null ? null : linked.getType(),
+                linked == null ? null : linked.getTitle(),
+                linked == null ? null : linked.getOrderCode(),
+                items);
     }
 }

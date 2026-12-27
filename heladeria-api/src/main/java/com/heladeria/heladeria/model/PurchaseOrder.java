@@ -1,9 +1,11 @@
 package com.heladeria.heladeria.model;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -33,6 +35,10 @@ public class PurchaseOrder {
     private PurchaseOrderType type;
 
     private String title;
+
+    @Column(name = "order_code", length = 100)
+    private String orderCode;
+
     private boolean includePrices;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -44,6 +50,10 @@ public class PurchaseOrder {
     @ManyToOne(optional = false)
     @JoinColumn(name = "created_by", nullable = false)
     private User createdBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "linked_order_id")
+    private PurchaseOrder linkedOrder;
 
     @OneToMany(mappedBy = "purchaseOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")

@@ -11,6 +11,7 @@ const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : '—';
 const typeLabels = { PRODUCT: 'Productos', ICE_CREAM: 'Helados' };
 const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+const orderKey = (order) => `${order.type}-${order.id}`;
 
 const getOrderTotals = (order) => {
   if (!order.includePrices) return null;
@@ -20,6 +21,20 @@ const getOrderTotals = (order) => {
   );
   const vat = roundMoney(subtotal * VAT_RATE);
   return { subtotal, vat, total: subtotal + vat };
+};
+
+const combineTotals = (list) => {
+  if (!list.length || list.some((order) => !order.includePrices)) return null;
+  const subtotal = list.reduce((sum, order) => sum + getOrderTotals(order).subtotal, 0);
+  const vat = roundMoney(subtotal * VAT_RATE);
+  return { subtotal, vat, total: subtotal + vat };
+};
+
+const linkedOrderLabel = (order) => {
+  if (!order.linkedOrderId) return '';
+  const linkedType = typeLabels[order.linkedOrderType] || 'Pedido';
+  const code = order.linkedOrderCode ? ` (${order.linkedOrderCode})` : '';
+  return `${linkedType}: ${order.linkedOrderTitle || 'Sin título'}${code}`;
 };
 
 export default function PurchaseOrdersOverview() {
@@ -57,11 +72,33 @@ export default function PurchaseOrdersOverview() {
     setSelectedOrderKeys([]);
   }, [activeBranchId]);
 
-  const filteredOrders = useMemo(() => orders.filter((order) => {
-    const matchesBranch = !activeBranchId || String(order.branchId) === String(activeBranchId);
+  const branchOrders = useMemo(() => orders.filter((order) =>
+    !activeBranchId || String(order.branchId) === String(activeBranchId)
+  ), [orders, activeBranchId]);
+
+  const filteredOrders = useMemo(() => branchOrders.filter((order) => {
     const matchesType = typeFilter === 'ALL' || order.type === typeFilter;
-    return matchesBranch && matchesType;
-  }), [orders, activeBranchId, typeFilter]);
+    return matchesType;
+  }), [branchOrders, typeFilter]);
+
+  const linkedPairs = useMemo(() => {
+    const seen = new Set();
+    const pairs = [];
+    for (const order of branchOrders) {
+      if (!order.linkedOrderId) continue;
+      const counterpart = branchOrders.find((candidate) =>
+        candidate.id === order.linkedOrderId && candidate.type === order.linkedOrderType
+      );
+      if (!counterpart) continue;
+      const ids = [order.id, counterpart.id].sort((a, b) => a - b);
+      const key = `${ids[0]}-${ids[1]}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const pairOrders = order.type === 'PRODUCT' ? [order, counterpart] : [counterpart, order];
+      pairs.push({ key, orders: pairOrders, totals: combineTotals(pairOrders) });
+    }
+    return pairs;
+  }, [branchOrders]);
 
   const pricedOrdersTotals = filteredOrders.reduce((totals, order) => {
     const orderTotals = getOrderTotals(order);
@@ -73,37 +110,49 @@ export default function PurchaseOrdersOverview() {
     };
   }, { subtotal: 0, vat: 0, total: 0 });
 
-  const selectedOrders = filteredOrders.filter((order) =>
-    selectedOrderKeys.includes(`${order.type}-${order.id}`)
+  const selectedOrders = branchOrders.filter((order) =>
+    selectedOrderKeys.includes(orderKey(order))
   );
-  const combinedSubtotal = selectedOrders.reduce((sum, order) =>
-    sum + getOrderTotals(order).subtotal, 0);
-  const combinedVat = roundMoney(combinedSubtotal * VAT_RATE);
-  const combinedTotal = combinedSubtotal + combinedVat;
+  const combinedTotals = combineTotals(selectedOrders);
+  const combinedSubtotal = combinedTotals?.subtotal || 0;
+  const combinedVat = combinedTotals?.vat || 0;
+  const combinedTotal = combinedTotals?.total || 0;
 
   const toggleOrderSelection = (order) => {
-    const key = `${order.type}-${order.id}`;
-    setSelectedOrderKeys((current) => current.includes(key)
-      ? current.filter((selectedKey) => selectedKey !== key)
-      : [...current, key]);
+    const keysToToggle = [orderKey(order)];
+    if (order.linkedOrderId) {
+      const counterpart = branchOrders.find((candidate) =>
+        candidate.id === order.linkedOrderId && candidate.type === order.linkedOrderType
+      );
+      if (counterpart && counterpart.includePrices) keysToToggle.push(orderKey(counterpart));
+    }
+    setSelectedOrderKeys((current) => {
+      if (current.includes(orderKey(order))) {
+        return current.filter((selectedKey) => !keysToToggle.includes(selectedKey));
+      }
+      return [...new Set([...current, ...keysToToggle])];
+    });
   };
 
-  const exportCombinedPdf = () => {
-    if (selectedOrders.length === 0) return;
+  const exportOrdersPdf = (ordersToExport, heading, filePrefix) => {
+    const exportable = ordersToExport.filter((order) => order.includePrices);
+    if (exportable.length === 0) return;
 
-    const doc = new jsPDF('p', 'mm', 'a4');
+    const doc = new jsPDF('l', 'mm', 'a4');
     const pageWidth = doc.internal.pageSize.getWidth();
     const generatedAt = new Date();
 
     doc.setFontSize(18);
-    doc.text('Pedidos combinados', 14, 18);
+    doc.text(heading, 14, 18);
     doc.setFontSize(10);
     doc.text(`Generado: ${generatedAt.toLocaleString('es-SV')}`, 14, 25);
-    doc.text(`Pedidos incluidos: ${selectedOrders.length}`, 14, 31);
+    doc.text(`Pedidos incluidos: ${exportable.length}`, 14, 31);
 
-    const body = selectedOrders.flatMap((order) => order.items.map((item) => [
+    const body = exportable.flatMap((order) => order.items.map((item) => [
       typeLabels[order.type],
       `${order.title} (#${order.id})`,
+      order.code || '—',
+      order.linkedOrderId ? linkedOrderLabel(order) : '—',
       order.branchName,
       item.name,
       `${Number(item.currentStock).toFixed(order.type === 'ICE_CREAM' ? 2 : 0)} ${item.unit}`,
@@ -114,32 +163,71 @@ export default function PurchaseOrdersOverview() {
 
     doc.autoTable({
       startY: 37,
-      head: [['Tipo', 'Pedido', 'Sucursal', 'Artículo', 'Existencia', 'Cantidad', 'Precio unitario', 'Subtotal']],
+      head: [['Tipo', 'Pedido', 'Código', 'Vínculo', 'Sucursal', 'Artículo', 'Existencia', 'Cantidad', 'Precio unitario', 'Subtotal']],
       body,
-      styles: { fontSize: 7, cellPadding: 2 },
+      styles: { fontSize: 6.5, cellPadding: 1.5 },
       headStyles: { fillColor: [29, 106, 91] },
       margin: { left: 10, right: 10 }
     });
 
     let summaryY = doc.lastAutoTable.finalY + 10;
-    if (summaryY + 20 > doc.internal.pageSize.getHeight() - 10) {
+    const includedKeys = new Set(exportable.map(orderKey));
+    const includedPairs = linkedPairs.filter((pair) =>
+      pair.totals && pair.orders.every((order) => includedKeys.has(orderKey(order)))
+    );
+    const summaryHeight = 20 + (includedPairs.length ? includedPairs.length * 9 + 4 : 0);
+    if (summaryY + summaryHeight > doc.internal.pageSize.getHeight() - 10) {
       doc.addPage();
       summaryY = 20;
     }
+
+    if (includedPairs.length) {
+      doc.setFontSize(9);
+      for (const pair of includedPairs) {
+        const names = pair.orders
+          .map((order) => `${typeLabels[order.type]}: ${order.title}${order.code ? ` (${order.code})` : ''}`)
+          .join(' + ');
+        doc.text(`Pedidos vinculados — ${names}`, 14, summaryY);
+        doc.text(
+          `Subtotal ${money(pair.totals.subtotal)} · IVA (13%) ${money(pair.totals.vat)} · Total ${money(pair.totals.total)}`,
+          14,
+          summaryY + 4.5
+        );
+        summaryY += 9;
+      }
+      summaryY += 4;
+    }
+
+    const totals = combineTotals(exportable);
     doc.setFontSize(10);
-    doc.text(`Subtotal combinado: ${money(combinedSubtotal)}`, pageWidth - 14, summaryY, { align: 'right' });
-    doc.text(`IVA (13%): ${money(combinedVat)}`, pageWidth - 14, summaryY + 7, { align: 'right' });
+    doc.text(`Subtotal combinado: ${money(totals?.subtotal)}`, pageWidth - 14, summaryY, { align: 'right' });
+    doc.text(`IVA (13%): ${money(totals?.vat)}`, pageWidth - 14, summaryY + 7, { align: 'right' });
     doc.setFont(undefined, 'bold');
-    doc.text(`Total combinado: ${money(combinedTotal)}`, pageWidth - 14, summaryY + 14, { align: 'right' });
+    doc.text(`Total combinado: ${money(totals?.total)}`, pageWidth - 14, summaryY + 14, { align: 'right' });
     doc.setFont(undefined, 'normal');
 
-    doc.save(`pedidos_combinados_${generatedAt.toISOString().slice(0, 10)}.pdf`);
+    doc.save(filePrefix);
+  };
+
+  const exportCombinedPdf = () => {
+    if (selectedOrders.length === 0) return;
+    const date = new Date().toISOString().slice(0, 10);
+    exportOrdersPdf(selectedOrders, 'Pedidos combinados', `pedidos_combinados_${date}.pdf`);
+  };
+
+  const exportLinkedPairPdf = (pair) => {
+    if (!pair.totals) return;
+    const suffix = pair.orders
+      .map((order) => order.code || order.id)
+      .join('_')
+      .replace(/[^\w.-]+/g, '-');
+    exportOrdersPdf(pair.orders, 'Pedido de productos y helados vinculado', `pedido_vinculado_${suffix}.pdf`);
   };
 
   return (
     <main className="mx-auto min-w-0 max-w-7xl p-4 md:p-8">
       <header className="mb-6 border-b border-base-300 pb-4">
-        <p className="text-xs font-bold uppercase tracking-widest text-primary">Reportería · consulta</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-primary">Pedidos · consulta</p>
         <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Pedidos de productos y helados</h1>
       </header>
 
@@ -168,6 +256,46 @@ export default function PurchaseOrdersOverview() {
         </dl>
       )}
 
+      {linkedPairs.length > 0 && (
+        <section className="mb-5 border-b border-base-300 pb-5">
+          <h2 className="mb-3 font-semibold">Pedidos vinculados</h2>
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {linkedPairs.map((pair) => (
+              <article key={pair.key} className="min-w-0 rounded-lg border border-base-300 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    {pair.orders.map((order) => (
+                      <p key={orderKey(order)} className="break-words text-sm">
+                        <span className="badge badge-outline badge-sm mr-2">{typeLabels[order.type]}</span>
+                        <span className="font-medium">{order.title}</span>
+                        <span className="text-base-content/65"> · Código: {order.code || '—'}</span>
+                      </p>
+                    ))}
+                  </div>
+                  {pair.totals && (
+                    <button className="btn btn-outline btn-primary btn-sm" onClick={() => exportLinkedPairPdf(pair)}>
+                      <PdfIcon className="h-4 w-4" />
+                      PDF combinado
+                    </button>
+                  )}
+                </div>
+                {pair.totals ? (
+                  <dl className="mt-3 grid grid-cols-1 gap-2 border-t border-base-300 pt-3 text-sm sm:grid-cols-3">
+                    <div><dt className="text-base-content/65">Subtotal</dt><dd className="font-semibold">{money(pair.totals.subtotal)}</dd></div>
+                    <div><dt className="text-base-content/65">IVA (13%)</dt><dd className="font-semibold">{money(pair.totals.vat)}</dd></div>
+                    <div><dt className="text-base-content/65">Total combinado</dt><dd className="font-semibold text-primary">{money(pair.totals.total)}</dd></div>
+                  </dl>
+                ) : (
+                  <p className="mt-3 border-t border-base-300 pt-3 text-xs text-base-content/65">
+                    Uno de los pedidos vinculados se guardó sin precios; no se puede calcular el total combinado.
+                  </p>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       {selectedOrders.length > 0 && (
         <section className="mb-5 border-b border-base-300 pb-5" aria-live="polite">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -178,10 +306,12 @@ export default function PurchaseOrdersOverview() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button className="btn btn-outline btn-primary btn-sm" onClick={exportCombinedPdf}>
-                <PdfIcon className="h-4 w-4" />
-                PDF combinado
-              </button>
+              {combinedTotals && (
+                <button className="btn btn-outline btn-primary btn-sm" onClick={exportCombinedPdf}>
+                  <PdfIcon className="h-4 w-4" />
+                  PDF combinado
+                </button>
+              )}
               <button className="btn btn-ghost btn-sm" onClick={() => setSelectedOrderKeys([])}>
                 Limpiar selección
               </button>
@@ -199,27 +329,37 @@ export default function PurchaseOrdersOverview() {
         <p className="py-10 text-center text-sm text-base-content/65">No hay pedidos guardados para estos filtros.</p>
       ) : (
         <div className="overflow-x-auto rounded-md border border-base-300">
-          <table className="table table-zebra min-w-[800px]">
-            <thead><tr><th>Seleccionar</th><th>Tipo</th><th>Pedido</th><th>Sucursal</th><th>Creado</th><th>Actualizado</th><th>Artículos</th><th>Total</th><th /></tr></thead>
+          <table className="table table-zebra min-w-[980px]">
+            <thead><tr><th>Seleccionar</th><th>Tipo</th><th>Pedido</th><th>Código</th><th>Sucursal</th><th>Vínculo</th><th>Creado</th><th>Actualizado</th><th>Artículos</th><th>Total</th><th /></tr></thead>
             <tbody>
               {filteredOrders.map((order) => {
                 const totals = getOrderTotals(order);
                 return (
-                  <tr key={`${order.type}-${order.id}`}>
+                  <tr key={orderKey(order)}>
                     <td>
                       <input
                         type="checkbox"
                         className="checkbox checkbox-primary checkbox-sm"
                         aria-label={`Seleccionar ${order.title}`}
-                        checked={selectedOrderKeys.includes(`${order.type}-${order.id}`)}
+                        checked={selectedOrderKeys.includes(orderKey(order))}
                         disabled={!order.includePrices}
-                        title={order.includePrices ? 'Agregar al total combinado' : 'Este pedido se guardó sin precios'}
+                        title={order.includePrices
+                          ? (order.linkedOrderId ? 'Agregar al total combinado junto con su pedido vinculado' : 'Agregar al total combinado')
+                          : 'Este pedido se guardó sin precios'}
                         onChange={() => toggleOrderSelection(order)}
                       />
                     </td>
                     <td>{typeLabels[order.type]}</td>
                     <td className="font-medium">{order.title}</td>
+                    <td>{order.code || '—'}</td>
                     <td>{order.branchName}</td>
+                    <td className="max-w-[220px]">
+                      {order.linkedOrderId ? (
+                        <span className="badge badge-outline whitespace-normal text-left text-xs">
+                          {linkedOrderLabel(order)}
+                        </span>
+                      ) : '—'}
+                    </td>
                     <td className="whitespace-nowrap">{dateTime(order.createdAt)}</td>
                     <td className="whitespace-nowrap">{dateTime(order.updatedAt)}</td>
                     <td>{order.items.length}</td>
@@ -243,7 +383,13 @@ export default function PurchaseOrdersOverview() {
               </div>
               <button className="btn btn-ghost btn-sm shrink-0" aria-label="Cerrar detalle" onClick={() => setSelectedOrder(null)}>×</button>
             </header>
-            <p className="mb-4 text-sm text-base-content/65">Creado por {selectedOrder.createdBy} · {dateTime(selectedOrder.createdAt)}</p>
+            <p className="mb-2 text-sm text-base-content/65">Código: {selectedOrder.code || '—'} · Creado por {selectedOrder.createdBy} · {dateTime(selectedOrder.createdAt)}</p>
+            {selectedOrder.linkedOrderId && (
+              <p className="mb-4 text-sm">
+                <span className="text-base-content/65">Vinculado con:</span>{' '}
+                <span className="font-medium">{linkedOrderLabel(selectedOrder)}</span>
+              </p>
+            )}
             <div className="overflow-x-auto rounded border border-base-300">
               <table className="table table-zebra min-w-[520px]">
                 <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad a pedir</th>{selectedOrder.includePrices && <><th>Precio unitario</th><th>Subtotal</th></>}</tr></thead>
