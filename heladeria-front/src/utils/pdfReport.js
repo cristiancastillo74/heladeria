@@ -166,3 +166,59 @@ export const buildPdfTable = (columns, selectedKeys, rows) => {
 };
 
 export const toPdfSelectionGroups = (columns) => [{ title: '', columns }];
+
+export const drawPdfSections = (doc, {
+  sections = [],
+  columns = [],
+  selectedKeys = [],
+  startY,
+  margin = 14,
+  gap = 5,
+  sectionTitleSize = 10,
+  tableStyles = {},
+  headStyles = {}
+} = {}) => {
+  const leftMargin = typeof margin === 'number' ? margin : margin.left;
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const tableMargin = typeof margin === 'number'
+    ? { left: margin, right: margin }
+    : margin;
+  let currentY = startY;
+  let rendered = false;
+
+  sections.forEach((section) => {
+    const rows = section.rows || [];
+    if (!rows.length) return;
+    const { head, body } = buildPdfTable(columns, selectedKeys, rows);
+    if (!head[0]?.length || !body.length) return;
+
+    if (rendered) currentY += gap;
+    if (currentY + 15 > pageHeight - 12) {
+      doc.addPage();
+      currentY = 18;
+    }
+
+    if (section.title) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(sectionTitleSize);
+      doc.setTextColor(29, 106, 91);
+      doc.text(section.title, leftMargin, currentY);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(0, 0, 0);
+      currentY += 2.5;
+    }
+
+    doc.autoTable({
+      startY: currentY,
+      head,
+      body,
+      styles: tableStyles,
+      headStyles,
+      margin: tableMargin
+    });
+    currentY = doc.lastAutoTable.finalY;
+    rendered = true;
+  });
+
+  return currentY;
+};

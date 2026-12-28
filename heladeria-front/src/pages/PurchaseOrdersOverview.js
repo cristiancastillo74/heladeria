@@ -7,8 +7,13 @@ import PdfExportDialog from '../component/PdfExportDialog';
 import { API_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
-import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
+import { drawPdfSections, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 import { formatQuantity, formatUnitOfMeasure } from '../utils/reportFormatters';
+import {
+  buildOrderReportSections,
+  groupOrderReportSections,
+  splitOrderItem
+} from '../utils/orderReportSections';
 
 const PDF_COLUMNS = [
   { key: 'type', label: 'Tipo', value: (row) => row.type },
@@ -135,6 +140,12 @@ export default function PurchaseOrdersOverview() {
     };
   }, { subtotal: 0, vat: 0, total: 0 });
 
+  const selectedOrderSections = useMemo(() => (
+    selectedOrder
+      ? buildOrderReportSections(selectedOrder.items, selectedOrder.type)
+      : []
+  ), [selectedOrder]);
+
   const selectedOrders = branchOrders.filter((order) =>
     selectedOrderKeys.includes(orderKey(order))
   );
@@ -177,32 +188,37 @@ export default function PurchaseOrdersOverview() {
       margin: 10
     });
 
-    const rows = exportable.flatMap((order) => order.items.map((item) => ({
-      type: typeLabels[order.type],
-      order: `${order.title} (#${order.id})`,
-      code: order.code || '—',
-      link: order.linkedOrderId ? linkedOrderLabel(order) : '—',
-      branch: order.branchName,
-      item: item.name,
-      stock: Number(item.currentStock || 0).toFixed(order.type === 'ICE_CREAM' ? 2 : 0),
-      quantity: formatQuantity(item.quantity),
-      unit: formatUnitOfMeasure(item.unit, order.type === 'ICE_CREAM' ? 'cilindro' : 'unidad'),
-      unitPrice: money(item.unitPrice),
-      subtotal: money(Number(item.unitPrice || 0) * Number(item.quantity || 0))
-    })));
-    const { head, body } = buildPdfTable(PDF_COLUMNS, pdfColumns, rows);
-
-    doc.autoTable({
+    const rows = exportable.flatMap((order) => order.items.flatMap((item) => (
+      splitOrderItem(item, order.type).map((splitItem) => ({
+        section: splitItem.section,
+        type: typeLabels[order.type],
+        order: `${order.title} (#${order.id})`,
+        code: order.code || '—',
+        link: order.linkedOrderId ? linkedOrderLabel(order) : '—',
+        branch: order.branchName,
+        item: splitItem.name,
+        stock: Number(splitItem.currentStock || 0).toFixed(order.type === 'ICE_CREAM' ? 2 : 0),
+        quantity: formatQuantity(splitItem.quantity),
+        unit: formatUnitOfMeasure(splitItem.unit, order.type === 'ICE_CREAM' ? 'cilindro' : 'unidad'),
+        unitPrice: money(splitItem.unitPrice),
+        subtotal: money(Number(splitItem.unitPrice || 0) * Number(splitItem.quantity || 0))
+      }))
+    )));
+    const sections = groupOrderReportSections(rows);
+    const finalY = drawPdfSections(doc, {
+      sections,
+      columns: PDF_COLUMNS,
+      selectedKeys: pdfColumns,
       startY: headerStartY,
-      head,
-      body,
-      styles: { fontSize: 6.5, cellPadding: 1.5 },
-      headStyles: { fillColor: [29, 106, 91] },
-      margin: { left: 10, right: 10 }
+      margin: 10,
+      gap: 4,
+      sectionTitleSize: 9.5,
+      tableStyles: { fontSize: 6.5, cellPadding: 1.5 },
+      headStyles: { fillColor: [29, 106, 91] }
     });
 
     if (includeFooter) {
-      let summaryY = doc.lastAutoTable.finalY + 10;
+      let summaryY = finalY + 10;
       const includedKeys = new Set(exportable.map(orderKey));
       const includedPairs = linkedPairs.filter((pair) =>
         pair.totals && pair.orders.every((order) => includedKeys.has(orderKey(order)))
@@ -449,24 +465,31 @@ export default function PurchaseOrdersOverview() {
                 <span className="font-medium">{linkedOrderLabel(selectedOrder)}</span>
               </p>
             )}
-            <div className="overflow-x-auto rounded border border-base-300">
-              <table className="table table-zebra min-w-[520px]">
-                <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad a pedir</th><th>Unidad de medida</th>{selectedOrder.includePrices && <><th>Precio unitario</th><th>Subtotal</th></>}</tr></thead>
-                <tbody>
-                  {selectedOrder.items.map((item) => (
-                    <tr key={`${item.itemId}-${item.name}`}>
-                      <td>{item.name}</td>
-                      <td>{Number(item.currentStock).toFixed(selectedOrder.type === 'ICE_CREAM' ? 2 : 0)}</td>
-                      <td>{formatQuantity(item.quantity)}</td>
-                      <td>{formatUnitOfMeasure(item.unit, selectedOrder.type === 'ICE_CREAM' ? 'cilindro' : 'unidad')}</td>
-                      {selectedOrder.includePrices && <>
-                        <td>{money(item.unitPrice)}</td>
-                        <td>{money(Number(item.unitPrice || 0) * Number(item.quantity || 0))}</td>
-                      </>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-4">
+              {selectedOrderSections.map((section) => (
+                <section key={section.key}>
+                  <h3 className="mb-2 text-base font-semibold text-primary">{section.title}</h3>
+                  <div className="overflow-x-auto rounded border border-base-300">
+                    <table className="table table-zebra min-w-[520px]">
+                      <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad a pedir</th><th>Unidad de medida</th>{selectedOrder.includePrices && <><th>Precio unitario</th><th>Subtotal</th></>}</tr></thead>
+                      <tbody>
+                        {section.rows.map((item, index) => (
+                          <tr key={`${item.itemId}-${item.name}-${section.key}-${index}`}>
+                            <td>{item.name}</td>
+                            <td>{Number(item.currentStock).toFixed(selectedOrder.type === 'ICE_CREAM' ? 2 : 0)}</td>
+                            <td>{formatQuantity(item.quantity)}</td>
+                            <td>{formatUnitOfMeasure(item.unit, selectedOrder.type === 'ICE_CREAM' ? 'cilindro' : 'unidad')}</td>
+                            {selectedOrder.includePrices && <>
+                              <td>{money(item.unitPrice)}</td>
+                              <td>{money(Number(item.unitPrice || 0) * Number(item.quantity || 0))}</td>
+                            </>}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              ))}
             </div>
             {(() => {
               const totals = getOrderTotals(selectedOrder);

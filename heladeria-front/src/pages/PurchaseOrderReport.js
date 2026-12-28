@@ -9,8 +9,9 @@ import AuditLogButton from '../component/AuditLogButton';
 import PdfExportDialog from '../component/PdfExportDialog';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
-import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
+import { drawPdfSections, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 import { formatQuantity, formatUnitOfMeasure } from '../utils/reportFormatters';
+import { buildOrderReportSections } from '../utils/orderReportSections';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 const dateLabel = (value) => value ? new Date(value).toLocaleString('es-SV') : '';
@@ -170,6 +171,11 @@ export default function PurchaseOrderReport({ type }) {
   const selectedLinkedOrder = useMemo(() => (
     linkSelectOptions.find((option) => String(option.id) === String(linkedOrderId)) || null
   ), [linkSelectOptions, linkedOrderId]);
+
+  const reportSections = useMemo(
+    () => buildOrderReportSections(selectedItems, type),
+    [selectedItems, type]
+  );
 
   const orderPdfColumns = useMemo(() => {
     const columns = [
@@ -403,25 +409,42 @@ export default function PurchaseOrderReport({ type }) {
   };
 
   const exportRows = () => {
-    const rows = selectedItems.map((item) => {
-      const row = {
-        Artículo: item.name,
-        Existencia: Number(item.currentStock || 0).toFixed(isIceCream ? 2 : 0),
-        'Cantidad a pedir': formatQuantity(item.quantity),
-        'Unidad de medida': formatUnitOfMeasure(item.unit, isIceCream ? 'cilindro' : 'unidad')
-      };
-      if (includePrices) {
-        row['Precio unitario'] = Number(item.unitPrice || 0);
-        row['Subtotal'] = Number(item.unitPrice || 0) * Number(item.quantity || 0);
-      }
-      return row;
+    const headers = ['Artículo', 'Existencia', 'Cantidad a pedir', 'Unidad de medida'];
+    if (includePrices) headers.push('Precio unitario', 'Subtotal');
+    const rows = [headers];
+    const emptyRow = () => Array(headers.length).fill('');
+
+    reportSections.forEach((section, sectionIndex) => {
+      if (sectionIndex > 0) rows.push(emptyRow());
+      rows.push([section.title, ...Array(headers.length - 1).fill('')]);
+      section.rows.forEach((item) => {
+        const row = [
+          item.name,
+          Number(item.currentStock || 0).toFixed(isIceCream ? 2 : 0),
+          formatQuantity(item.quantity),
+          formatUnitOfMeasure(item.unit, isIceCream ? 'cilindro' : 'unidad')
+        ];
+        if (includePrices) {
+          row.push(
+            Number(item.unitPrice || 0),
+            Number(item.unitPrice || 0) * Number(item.quantity || 0)
+          );
+        }
+        rows.push(row);
+      });
     });
+
     if (includePrices) {
-      const emptyRow = { Artículo: '', Existencia: '', 'Cantidad a pedir': '', 'Unidad de medida': '', 'Precio unitario': '', Subtotal: '' };
-      rows.push({ ...emptyRow });
-      rows.push({ ...emptyRow, Artículo: 'Subtotal', Subtotal: total });
-      rows.push({ ...emptyRow, Artículo: 'IVA (13%)', Subtotal: vat });
-      rows.push({ ...emptyRow, Artículo: 'Total con IVA', Subtotal: totalWithVat });
+      const totalRow = (label, value) => {
+        const row = emptyRow();
+        row[0] = label;
+        row[headers.length - 1] = value;
+        return row;
+      };
+      rows.push(emptyRow());
+      rows.push(totalRow('Subtotal', total));
+      rows.push(totalRow('IVA (13%)', vat));
+      rows.push(totalRow('Total con IVA', totalWithVat));
     }
     return rows;
   };
@@ -430,7 +453,7 @@ export default function PurchaseOrderReport({ type }) {
 
   const exportExcel = () => {
     if (!selectedItems.length) return setError('Agrega artículos antes de exportar.');
-    const sheet = XLSX.utils.json_to_sheet(exportRows());
+    const sheet = XLSX.utils.aoa_to_sheet(exportRows());
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, sheet, isIceCream ? 'Pedido de helados' : 'Pedido de productos');
     XLSX.writeFile(workbook, `${isIceCream ? 'pedido_helados' : 'pedido_productos'}_${exportSuffix}.xlsx`);
@@ -472,16 +495,19 @@ export default function PurchaseOrderReport({ type }) {
         subtitleLines
       });
 
-      const { head, body } = buildPdfTable(orderPdfColumns, pdfColumns, selectedItems);
-      doc.autoTable({
+      const finalY = drawPdfSections(doc, {
+        sections: reportSections,
+        columns: orderPdfColumns,
+        selectedKeys: pdfColumns,
         startY: headerStartY,
-        head,
-        body,
-        styles: { fontSize: 9 },
+        margin: 14,
+        gap: 6,
+        sectionTitleSize: 10.5,
+        tableStyles: { fontSize: 9 },
         headStyles: { fillColor: [29, 106, 91] }
       });
       if (includePrices && pdfIncludeFooter) {
-        let summaryY = doc.lastAutoTable.finalY + 9;
+        let summaryY = finalY + 9;
         if (summaryY + 18 > doc.internal.pageSize.getHeight() - 10) {
           doc.addPage();
           summaryY = 20;
