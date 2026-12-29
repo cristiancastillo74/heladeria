@@ -50,4 +50,121 @@
   .app-kpi-card {
     @apply flex items-center justify-between gap-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm transition-shadow hover:shadow-md;
   }
+
+  /* Esquinas redondeadas consistentes para todas las tablas */
+  table.table {
+    border-radius: 0.75rem;
+    overflow: hidden;
+  }
+
+  .table thead tr:first-child th:first-child {
+    border-top-left-radius: 0.75rem;
+  }
+
+  .table thead tr:first-child th:last-child {
+    border-top-right-radius: 0.75rem;
+  }
+
+  .table tbody tr:last-child td:first-child {
+    border-bottom-left-radius: 0.75rem;
+  }
+
+  .table tbody tr:last-child td:last-child {
+    border-bottom-right-radius: 0.75rem;
+  }
+
+  /* Botones rápidos (chips) de la pantalla de ventas */
+  .pos-product-chip {
+    --chip-color: #0f766e;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--chip-color) 42%, transparent);
+    background-color: color-mix(in srgb, var(--chip-color) 14%, transparent);
+    color: color-mix(in srgb, var(--chip-color) 28%, #0f172a);
+    line-height: 1.25rem;
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .pos-product-chip:hover:not(.pos-product-chip-active):not(:disabled) {
+    background-color: color-mix(in srgb, var(--chip-color) 24%, transparent);
+    border-color: color-mix(in srgb, var(--chip-color) 68%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--chip-color) 22%, transparent);
+  }
+
+  .pos-product-chip:focus-visible {
+    outline: 2px solid var(--chip-color);
+    outline-offset: 2px;
+  }
+
+  .pos-product-chip-active,
+  .pos-product-chip-active:hover:not(:disabled) {
+    background-color: var(--chip-color);
+    border-color: var(--chip-color);
+    color: #ffffff;
+    box-shadow: 0 2px 5px color-mix(in srgb, var(--chip-color) 28%, transparent);
+  }
+
+  /* Tabla tipo card de la pantalla de ventas */
+  .pos-sale-table-card {
+    overflow-x: auto;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+
+  .pos-sale-table {
+    width: 100%;
+    color: #1f2937;
+    background-color: #ffffff;
+  }
+
+  .pos-sale-table thead tr:first-child th {
+    background-color: #1f2937;
+    color: #ffffff;
+    padding: 0.9rem 1rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .pos-sale-table thead tr:first-child th:first-child {
+    border-top-left-radius: 12px;
+  }
+
+  .pos-sale-table thead tr:first-child th:last-child {
+    border-top-right-radius: 12px;
+  }
+
+  .pos-sale-table tbody td {
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+    color: #1f2937;
+  }
+
+  .pos-sale-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .pos-sale-table tbody tr:hover td {
+    background-color: #f8fafc;
+  }
+
+  .pos-sale-table tbody tr.pos-sale-addition-row td {
+    background-color: #fcfcfd;
+    color: #64748b;
+  }
+
+  .pos-sale-table-card .pos-empty-state {
+    color: #64748b;
+  }
+
+  .pos-sale-table-card .pos-empty-state > span {
+    color: #94a3b8;
+  }
 }

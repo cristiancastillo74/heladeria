@@ -722,7 +722,7 @@ export default function SalesHistory() {
               </div>
             </div>
 
-            <div className="overflow-x-auto border border-base-300">
+            <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
               <table className="table table-sm">
                 <thead>
                   <tr>
@@ -800,7 +800,7 @@ export default function SalesHistory() {
               Al guardar se recalculará el pago y vuelto. Si modificas artículos, se ajustarán las existencias.
             </p>
 
-            <div className="mt-4 max-h-80 overflow-auto border border-base-300">
+            <div className="mt-4 max-h-80 overflow-auto rounded-xl border border-base-300 bg-base-100">
               <table className="table table-sm">
                 <thead>
                   <tr>

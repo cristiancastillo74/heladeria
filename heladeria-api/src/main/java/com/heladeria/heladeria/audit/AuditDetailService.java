@@ -701,20 +701,25 @@ public class AuditDetailService {
 
     private AuditSnapshot snapshotBranding(SystemBranding value) {
         return brandingSnapshot(value.getSystemName(), value.getTabTitle(), value.getPrimaryColor(),
+                value.getIceCreamButtonColor(), value.getOtherProductButtonColor(),
                 value.getSidebarIcon(), value.getFavicon());
     }
 
     private AuditSnapshot snapshotBrandingDto(BrandingDTO value) {
         return brandingSnapshot(value.systemName(), value.tabTitle(), value.primaryColor(),
+                value.iceCreamButtonColor(), value.otherProductButtonColor(),
                 value.sidebarIcon(), value.favicon());
     }
 
     private AuditSnapshot brandingSnapshot(String systemName, String tabTitle, String primaryColor,
+                                           String iceCreamButtonColor, String otherProductButtonColor,
                                            String sidebarIcon, String favicon) {
         AuditSnapshot snapshot = new AuditSnapshot(Kind.SYSTEM_BRANDING, SystemBranding.SINGLETON_ID);
         snapshot.add("nombreSistema", "Nombre del sistema", systemName);
         snapshot.add("tituloPestana", "Título de la pestaña", tabTitle);
         snapshot.add("colorPrimario", "Color primario", primaryColor);
+        snapshot.add("colorBotonesHelado", "Color de botones de helados", iceCreamButtonColor);
+        snapshot.add("colorBotonesOtrosProductos", "Color de botones de otros productos", otherProductButtonColor);
         addImageField(snapshot, "iconoMenu", "Ícono del menú lateral", sidebarIcon);
         addImageField(snapshot, "favicon", "Favicon", favicon);
         return snapshot;

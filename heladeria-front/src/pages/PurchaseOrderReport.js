@@ -613,7 +613,7 @@ export default function PurchaseOrderReport({ type }) {
             <h2 className="text-lg font-semibold">Artículos disponibles</h2>
             <span className="text-sm text-base-content/60">Haz clic en los encabezados para ordenar</span>
           </div>
-          <div className="overflow-x-auto border border-base-300">
+          <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
             <table className="table table-zebra">
               <thead>
                 <tr>
@@ -645,7 +645,7 @@ export default function PurchaseOrderReport({ type }) {
             <h2 className="text-lg font-semibold">Detalle del pedido</h2>
             {currentOrderId && <button className="btn btn-ghost btn-sm" onClick={startNewOrder}>Nuevo reporte</button>}
           </div>
-          <div className="overflow-x-auto border border-base-300">
+          <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
             <table className="table">
               <thead>
                 <tr>
@@ -693,7 +693,7 @@ export default function PurchaseOrderReport({ type }) {
 
       {canViewOrders && <section className="mt-10 border-t border-base-300 pt-5">
         <h2 className="mb-3 text-lg font-semibold">Reportes guardados</h2>
-        {sortedSavedOrders.length ? <div className="overflow-x-auto">
+        {sortedSavedOrders.length ? <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
           <table className="table table-zebra">
             <thead>
               <tr>

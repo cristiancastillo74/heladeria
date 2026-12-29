@@ -2,6 +2,8 @@ export const DEFAULT_BRANDING = Object.freeze({
   systemName: 'El Sin Rival',
   tabTitle: 'El Sin Rival',
   primaryColor: '#2563EB',
+  iceCreamButtonColor: '#0F766E',
+  otherProductButtonColor: '#B45309',
   sidebarIcon: null,
   favicon: null
 });
@@ -68,13 +70,25 @@ export const normalizeBranding = (value) => {
   const systemName = String(data.systemName || '').trim() || DEFAULT_BRANDING.systemName;
   const tabTitle = String(data.tabTitle || '').trim() || systemName;
   const primaryColor = normalizeHexColor(data.primaryColor) || DEFAULT_BRANDING.primaryColor;
+  const iceCreamButtonColor = normalizeHexColor(data.iceCreamButtonColor)
+    || DEFAULT_BRANDING.iceCreamButtonColor;
+  const otherProductButtonColor = normalizeHexColor(data.otherProductButtonColor)
+    || DEFAULT_BRANDING.otherProductButtonColor;
   const sidebarIcon = typeof data.sidebarIcon === 'string' && data.sidebarIcon.trim()
     ? data.sidebarIcon.trim()
     : null;
   const favicon = typeof data.favicon === 'string' && data.favicon.trim()
     ? data.favicon.trim()
     : null;
-  return { systemName, tabTitle, primaryColor, sidebarIcon, favicon };
+  return {
+    systemName,
+    tabTitle,
+    primaryColor,
+    iceCreamButtonColor,
+    otherProductButtonColor,
+    sidebarIcon,
+    favicon
+  };
 };
 
 export const applyBrandingToDocument = (branding) => {
@@ -88,6 +102,8 @@ export const applyBrandingToDocument = (branding) => {
   if (contentOklch) root.style.setProperty('--pc', contentOklch);
   root.style.setProperty('--brand-primary', normalized.primaryColor);
   root.style.setProperty('--brand-primary-content', contentColor);
+  root.style.setProperty('--brand-ice-cream-button', normalized.iceCreamButtonColor);
+  root.style.setProperty('--brand-other-product-button', normalized.otherProductButtonColor);
 
   document.title = normalized.tabTitle || normalized.systemName;
 

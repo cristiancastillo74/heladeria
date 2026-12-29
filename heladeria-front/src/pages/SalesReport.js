@@ -256,7 +256,7 @@ const generatePDF = async () => {
       </div>
 
       {/* Tabla de ventas */}
-      <div className="overflow-x-auto bg-white rounded-lg shadow-md">
+      <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100 shadow-sm">
         <table className="table table-zebra w-full">
           <thead>
             <tr className="bg-primary text-white">

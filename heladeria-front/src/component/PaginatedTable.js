@@ -23,12 +23,15 @@ const PaginatedTable = ({
   maxRows,
   showPagination = true,
   emptyMessage,
+  emptyIcon = null,
   pageIndex,
   onPageIndexChange,
   totalItems,
   paginationBusy = false,
   containerClassName = 'max-w-7xl mx-auto p-4',
-  tableClassName = 'table table-zebra max-w-7xl mx-auto border'
+  tableWrapperClassName = '',
+  tableClassName = 'table table-zebra max-w-7xl mx-auto border',
+  theadClassName = 'bg-primary text-primary-content'
 }) => {
   const { hasPermission } = useAuth();
   const hasActionsColumn = columns.some((column) => column.trim().toLowerCase() === 'acciones');
@@ -154,14 +157,17 @@ const PaginatedTable = ({
         <div className="space-y-3 md:hidden">
           {datosVisibles.map((item, index) => mobileRender(item, index))}
           {datosVisibles.length === 0 && emptyMessage && (
-            <p className="py-10 text-center text-base-content/60">{emptyMessage}</p>
+            <div className="pos-empty-state flex flex-col items-center justify-center gap-2 py-10 text-center text-base-content/60">
+              {emptyIcon && <span className="text-base-content/35" aria-hidden="true">{emptyIcon}</span>}
+              <p>{emptyMessage}</p>
+            </div>
           )}
         </div>
       )}
 
-      <div className={mobileRender ? 'hidden overflow-x-auto md:block' : 'overflow-x-auto'}>
+      <div className={`${mobileRender ? 'hidden md:block ' : ''}overflow-x-auto rounded-xl ${tableWrapperClassName}`}>
       <table className={tableClassName}>
-        <thead className="bg-primary text-primary-content">
+        <thead className={theadClassName}>
           <tr className="text-center">
             {columns.map((col, idx) => {
               const config = sortConfig.find(item => item.label === col);
@@ -229,8 +235,11 @@ const PaginatedTable = ({
           })}
           {datosVisibles.length === 0 && emptyMessage && (
             <tr>
-              <td colSpan={columns.length} className="py-10 text-center text-base-content/60">
-                {emptyMessage}
+              <td colSpan={columns.length} className="py-12 text-center text-base-content/60">
+                <div className="pos-empty-state flex flex-col items-center justify-center gap-2">
+                  {emptyIcon && <span className="text-base-content/35" aria-hidden="true">{emptyIcon}</span>}
+                  <span>{emptyMessage}</span>
+                </div>
               </td>
             </tr>
           )}

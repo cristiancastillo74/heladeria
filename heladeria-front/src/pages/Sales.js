@@ -5,6 +5,7 @@ import FlavorModal from "./FlavorModals";
 import { getSaleProInvents } from "../services/proInventService";
 import { getProductExtras } from "../services/productExtraService";
 import { useAuth } from "../context/AuthContext";
+import { useBranding } from "../context/BrandingContext";
 import { showAlert, showPrompt } from "../component/DialogHost";
 import PaginatedTable from "../component/PaginatedTable";
 
@@ -61,6 +62,25 @@ const loadWorkspace = (storageKey, branchId) => {
   }
 };
 
+const EmptyCartIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    className="h-8 w-8"
+    aria-hidden="true"
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M3 4h2l2.4 10.2a1 1 0 0 0 1 .8h8.7a1 1 0 0 0 1-.8L20 7H7"
+    />
+    <circle cx="10" cy="19" r="1" />
+    <circle cx="17" cy="19" r="1" />
+  </svg>
+);
+
 const removeWorkspaceTab = (workspace, tabId, branchId) => {
   const tabIndex = workspace.tabs.findIndex((tab) => tab.id === tabId);
   if (tabIndex === -1) return workspace;
@@ -82,6 +102,7 @@ const removeWorkspaceTab = (workspace, tabId, branchId) => {
 
 const Sales = () => {
   const { currentUser, currentBranch, activeBranch, activeBranchId, availableBranches, isGlobalAdmin, hasPermission } = useAuth();
+  const { branding } = useBranding();
   const draftStorageKey = getDraftStorageKey(currentUser);
   const [salesWorkspace, setSalesWorkspace] = useState(() => loadWorkspace(draftStorageKey, activeBranchId || ''));
   const activeSale = salesWorkspace.tabs.find((tab) => tab.id === salesWorkspace.activeId);
@@ -154,6 +175,21 @@ const Sales = () => {
   const tabToDeleteData = tabToDelete != null
     ? salesWorkspace.tabs.find((tab) => tab.id === tabToDelete)
     : null;
+
+  const iceCreamProducts = products.filter((product) => product.isIceCream);
+  const otherProducts = InvProducts.filter((entry) => entry.product && !entry.product.isIceCream);
+  const iceCreamButtonColor = branding.iceCreamButtonColor;
+  const otherProductButtonColor = branding.otherProductButtonColor;
+
+  const isProductSelected = (product) => cart.some((item) =>
+    (product.id != null && String(item.id) === String(product.id))
+    || item.name === product.name
+  );
+
+  const isIceCreamChipSelected = (product) =>
+    isProductSelected(product)
+    || (showFlavorModal && selectedProduct
+      && String(selectedProduct.id) === String(product.id));
 
 
 
@@ -399,7 +435,7 @@ const Sales = () => {
             key={tab.id}
             className={`flex min-w-32 items-center gap-1 border-b-2 pl-4 pr-1 py-2 text-sm font-medium transition-colors ${
               tab.id === salesWorkspace.activeId
-                ? 'border-primary text-primary'
+                ? 'border-base-content text-base-content'
                 : 'border-transparent text-base-content/65 hover:border-base-300 hover:text-base-content'
             }`}
           >
@@ -424,7 +460,7 @@ const Sales = () => {
             </button>
             <button
               type="button"
-              className="btn btn-ghost btn-xs px-1 text-base-content/60 hover:text-error"
+              className="btn btn-ghost btn-xs px-1 text-base-content/60 hover:text-base-content"
               title={`Eliminar ${tab.name}`}
               aria-label={`Eliminar ${tab.name}`}
               onClick={(event) => requestDeleteTab(event, tab.id)}
@@ -448,32 +484,62 @@ const Sales = () => {
         Sucursal de esta venta: <strong>{availableBranches.find((branch) => String(branch.id) === String(selectedBranchId))?.name || activeBranch?.name || currentBranch?.name || 'Selecciona una sucursal arriba'}</strong>
       </p>
 
-      {/* Botones de productos tipo Helados*/}
-      <div className="flex gap-2 flex-wrap mb-6">
-        {products.map((p) => (
-          p.isIceCream && (
-            <button
-              key={p.name}
-              className="px-4 py-2 bg-green-600 text-white rounded-lg"
-              onClick={() => addToCart(p)}
-            >
-              {p.name}
-            </button>
-        )))}
-      </div>
+      {/* Selección rápida de productos */}
+      <div className="mb-6 space-y-5">
+        <section aria-label="Productos / Helados">
+          <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-base-content/55">
+            Productos / Helados
+          </h2>
+          {iceCreamProducts.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {iceCreamProducts.map((product) => {
+                const selected = isIceCreamChipSelected(product);
+                return (
+                  <button
+                    key={product.id ?? product.name}
+                    type="button"
+                    aria-pressed={selected}
+                    className={`pos-product-chip px-4 py-2 text-sm font-semibold ${selected ? 'pos-product-chip-active' : ''}`}
+                    style={{ '--chip-color': iceCreamButtonColor }}
+                    onClick={() => addToCart(product)}
+                  >
+                    {product.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-base-content/55">No hay helados disponibles.</p>
+          )}
+        </section>
 
-      {/* Botones de otros productos */}
-      <div className="flex gap-2 flex-wrap mb-6">
-        {InvProducts.map((p) => (
-          !p.product.isIceCream && (
-            <button
-              key={p.product.name}
-              className="px-4 py-2 bg-yellow-600 text-white rounded-lg"
-              onClick={() => addToCart(p.product)}
-            >
-              {p.product.name}
-            </button>
-        )))}
+        <section aria-label="Recipientes y toppings">
+          <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-base-content/55">
+            Recipientes y toppings
+          </h2>
+          {otherProducts.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {otherProducts.map((entry) => {
+                const product = entry.product;
+                const selected = isProductSelected(product);
+                return (
+                  <button
+                    key={product.id ?? product.name}
+                    type="button"
+                    aria-pressed={selected}
+                    className={`pos-product-chip px-4 py-2 text-sm font-semibold ${selected ? 'pos-product-chip-active' : ''}`}
+                    style={{ '--chip-color': otherProductButtonColor }}
+                    onClick={() => addToCart(product)}
+                  >
+                    {product.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-base-content/55">No hay recipientes ni toppings disponibles.</p>
+          )}
+        </section>
       </div>
 
       {/* Carrito */}
@@ -484,8 +550,11 @@ const Sales = () => {
         enableSorting={false}
         columns={['PRODUCTO', 'SABORES', 'DEPÓSITO', 'CANTIDAD', 'PRECIO U', 'SUBTOTAL', 'ACCIONES']}
         emptyMessage="No hay productos en la venta."
+        emptyIcon={<EmptyCartIcon />}
         containerClassName="w-full min-w-0 max-w-none p-0"
-        tableClassName="table table-zebra w-full min-w-[760px] border text-sm"
+        tableWrapperClassName="pos-sale-table-card"
+        tableClassName="table pos-sale-table min-w-[760px] text-sm"
+        theadClassName=""
         renderRow={(item, idx) => {
           const additions = getMandatoryAdditions(item);
           const unitPrice = item.price + (item.extraBall ? 0.5 : 0);
@@ -503,7 +572,7 @@ const Sales = () => {
                 <td className="text-center">
                   <button
                     type="button"
-                    className="btn btn-outline btn-error btn-sm"
+                    className="btn btn-outline btn-sm border-slate-300 text-slate-600 hover:border-slate-400 hover:bg-slate-50"
                     onClick={() => removeFromCart(idx)}
                   >
                     {item.isIceCream ? 'Eliminar' : 'Quitar uno'}
@@ -515,12 +584,12 @@ const Sales = () => {
               {additions.map((addition, additionIdx) => (
                 <tr
                   key={`addition-${idx}-${additionIdx}`}
-                  className="text-base-content/60"
+                  className="pos-sale-addition-row"
                 >
                   <td className="pl-6">
-                    <span className="mr-2 text-base-content/40">↳</span>
+                    <span className="mr-2 text-slate-400">↳</span>
                     {addition.name}
-                    <span className="block text-xs text-base-content/45">
+                    <span className="block text-xs text-slate-500">
                       Adicional obligatorio ({addition.code})
                     </span>
                   </td>
@@ -528,8 +597,8 @@ const Sales = () => {
                   <td className="text-center">—</td>
                   <td className="text-center">{addition.quantity}</td>
                   <td className="text-right">$0.00</td>
-                  <td className="text-right font-medium text-success">$0.00</td>
-                  <td className="text-center text-base-content/40">—</td>
+                  <td className="text-right font-medium">$0.00</td>
+                  <td className="text-center text-slate-400">—</td>
                 </tr>
               ))}
             </React.Fragment>
@@ -540,11 +609,11 @@ const Sales = () => {
           const unitPrice = item.price + (item.extraBall ? 0.5 : 0);
 
           return (
-            <article key={idx} className="min-w-0 rounded-md border border-base-300 bg-base-100 p-4 shadow-sm">
+            <article key={idx} className="min-w-0 rounded-xl border border-[#E5E7EB] bg-white p-4 text-slate-800 shadow-sm">
               <div className="flex min-w-0 items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="break-words font-semibold">{item.name}</h3>
-                  <p className="mt-1 text-xs text-base-content/65">
+                  <p className="mt-1 text-xs text-slate-500">
                     Cantidad: {item.cantidad}
                   </p>
                 </div>
@@ -555,37 +624,37 @@ const Sales = () => {
 
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <div className="min-w-0">
-                  <dt className="text-xs text-base-content/60">Sabores</dt>
+                  <dt className="text-xs text-slate-500">Sabores</dt>
                   <dd className="break-words">{item.sabores || '—'}</dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs text-base-content/60">Depósito</dt>
+                  <dt className="text-xs text-slate-500">Depósito</dt>
                   <dd className="break-words">{item.depotName || '—'}</dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs text-base-content/60">Precio unitario</dt>
+                  <dt className="text-xs text-slate-500">Precio unitario</dt>
                   <dd>${unitPrice.toFixed(2)}</dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs text-base-content/60">Cantidad</dt>
+                  <dt className="text-xs text-slate-500">Cantidad</dt>
                   <dd>{item.cantidad}</dd>
                 </div>
               </dl>
 
               {additions.length > 0 && (
-                <div className="mt-4 border-t border-base-300 pt-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                <div className="mt-4 border-t border-slate-200 pt-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Adicionales obligatorios
                   </p>
                   <ul className="mt-2 space-y-2 text-sm">
                     {additions.map((addition, additionIdx) => (
                       <li
                         key={`addition-${idx}-${additionIdx}`}
-                        className="flex min-w-0 items-start justify-between gap-3 text-base-content/70"
+                        className="flex min-w-0 items-start justify-between gap-3 text-slate-600"
                       >
                         <div className="min-w-0">
                           <span className="break-words">{addition.name}</span>
-                          <span className="block text-xs text-base-content/50">
+                          <span className="block text-xs text-slate-400">
                             Adicional obligatorio ({addition.code})
                           </span>
                         </div>
@@ -596,10 +665,10 @@ const Sales = () => {
                 </div>
               )}
 
-              <div className="mt-3 flex justify-end gap-2 border-t border-base-300 pt-2">
+              <div className="mt-3 flex justify-end gap-2 border-t border-slate-200 pt-2">
                 <button
                   type="button"
-                  className="btn btn-outline btn-error btn-sm"
+                  className="btn btn-outline btn-sm border-slate-300 text-slate-600 hover:border-slate-400 hover:bg-slate-50"
                   onClick={() => removeFromCart(idx)}
                 >
                   {item.isIceCream ? 'Eliminar' : 'Quitar uno'}
@@ -610,20 +679,21 @@ const Sales = () => {
         }}
       />
 
-      {/* Total */}
-      <h2 className="mt-4 text-lg font-bold">
-        Total: ${calculateTotal().toFixed(2)}
-      </h2>
+      {/* Total y botón guardar */}
+      <div className="mt-5 flex flex-col items-end gap-3 sm:flex-row sm:items-center sm:justify-end">
+        <h2 className="text-lg font-bold">
+          Total: ${calculateTotal().toFixed(2)}
+        </h2>
 
-      {/* Botón guardar */}
-      {hasPermission('sales.create') && (
-        <button
-          className="mt-4 rounded-lg bg-primary px-6 py-2 text-primary-content"
-          onClick={handleSaveSale}
-        >
-          Guardar Venta
-        </button>
-      )}
+        {hasPermission('sales.create') && (
+          <button
+            className="btn btn-primary rounded-lg px-6"
+            onClick={handleSaveSale}
+          >
+            Guardar Venta
+          </button>
+        )}
+      </div>
 
       
       {showModal && saleInfo && (
@@ -631,7 +701,7 @@ const Sales = () => {
           <div className="bg-white rounded-xl p-6 md:p-8 w-full md:w-[50vw] h-auto md:min-h-[50vh] shadow-xl relative flex flex-col justify-center">
 
             {/* Título */}
-            <h3 className="text-2xl md:text-3xl font-bold text-green-700 mb-8">
+            <h3 className="text-2xl md:text-3xl font-bold text-emerald-700 mb-8">
               Venta registrada con éxito ✅
             </h3>
 
@@ -661,7 +731,7 @@ const Sales = () => {
             {/* Botón cerrar */}
             <div className="flex justify-center mt-10">
               <button
-                className="px-10 py-4 bg-green-600 text-white rounded-lg text-xl font-semibold hover:bg-green-700"
+                className="btn btn-neutral px-10"
                 onClick={() => setShowModal(false)}
               >
                 Cerrar
@@ -715,7 +785,7 @@ const Sales = () => {
               </button>
               <button
                 type="button"
-                className="px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700"
+                className="px-4 py-2 rounded-lg border border-red-500 text-red-600 hover:bg-red-50"
                 onClick={confirmDeleteTab}
               >
                 Eliminar venta

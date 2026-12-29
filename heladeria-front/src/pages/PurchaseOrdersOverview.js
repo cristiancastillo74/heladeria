@@ -403,7 +403,7 @@ export default function PurchaseOrdersOverview() {
       {loading ? <p className="py-10 text-center">Cargando pedidos...</p> : filteredOrders.length === 0 ? (
         <p className="py-10 text-center text-sm text-base-content/65">No hay pedidos guardados para estos filtros.</p>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-base-300">
+        <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
           <table className="table table-zebra min-w-[980px]">
             <thead><tr><th>Seleccionar</th><th>Tipo</th><th>Pedido</th><th>Código</th><th>Sucursal</th><th>Vínculo</th><th>Creado</th><th>Actualizado</th><th>Artículos</th><th>Total</th><th /></tr></thead>
             <tbody>
@@ -469,7 +469,7 @@ export default function PurchaseOrdersOverview() {
               {selectedOrderSections.map((section) => (
                 <section key={section.key}>
                   <h3 className="mb-2 text-base font-semibold text-primary">{section.title}</h3>
-                  <div className="overflow-x-auto rounded border border-base-300">
+                  <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
                     <table className="table table-zebra min-w-[520px]">
                       <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad a pedir</th><th>Unidad de medida</th>{selectedOrder.includePrices && <><th>Precio unitario</th><th>Subtotal</th></>}</tr></thead>
                       <tbody>

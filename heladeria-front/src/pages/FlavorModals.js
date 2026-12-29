@@ -198,7 +198,7 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
 
                   {index < selections.length && selections.length > 1 && (
                     <button
-                      className="px-3 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600"
+                      className="rounded-lg border border-slate-300 px-3 py-3 text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-600"
                       onClick={() => {
                         const newSelections = selections.filter(
                           (_, i) => i !== index
@@ -251,7 +251,7 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
             <label className="mt-6 flex items-center gap-3 text-gray-700">
               <input
                 type="checkbox"
-                className="checkbox checkbox-primary"
+                className="checkbox"
                 checked={extraBallEnabled}
                 onChange={handleExtraBallChange}
               />
@@ -286,14 +286,14 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
         {/* Botones */}
         <div className="flex justify-end gap-4 mt-8 pt-4 border-t">
           <button
-            className="px-6 py-3 bg-gray-300 rounded-lg text-lg font-semibold hover:bg-gray-400"
+            className="rounded-lg border border-slate-300 px-6 py-3 text-lg font-semibold text-slate-700 hover:bg-slate-100"
             onClick={onClose}
           >
             Cancelar
           </button>
 
           <button
-            className="px-6 py-3 bg-green-600 text-white rounded-lg text-lg font-semibold hover:bg-green-700"
+            className="rounded-lg bg-slate-800 px-6 py-3 text-lg font-semibold text-white hover:bg-slate-700"
             onClick={handleConfirm}
           >
             Confirmar

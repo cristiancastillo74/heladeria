@@ -5,7 +5,6 @@ import { useBranding } from '../context/BrandingContext';
 import {
   DEFAULT_BRANDING,
   DEFAULT_LOGO_URL,
-  HEX_COLOR_PATTERN,
   brandImageSource,
   getPrimaryContentColor,
   normalizeHexColor
@@ -13,21 +12,86 @@ import {
 import { fileToResizedDataUrl } from '../utils/imageUpload';
 
 const COLOR_PRESETS = ['#2563EB', '#0EA5E9', '#059669', '#DC2626', '#D97706', '#7C3AED', '#DB2777', '#0F766E'];
+const ICE_CREAM_COLOR_PRESETS = ['#0F766E', '#0D9488', '#14B8A6', '#059669', '#0284C7', '#2563EB'];
+const OTHER_PRODUCT_COLOR_PRESETS = ['#B45309', '#D97706', '#CA8A04', '#9A3412', '#C2410C', '#A16207'];
+const COLOR_FIELDS = ['primaryColor', 'iceCreamButtonColor', 'otherProductButtonColor'];
 
 const toForm = (branding) => ({
   systemName: branding.systemName || DEFAULT_BRANDING.systemName,
   tabTitle: branding.tabTitle || branding.systemName || DEFAULT_BRANDING.tabTitle,
   primaryColor: normalizeHexColor(branding.primaryColor) || DEFAULT_BRANDING.primaryColor,
+  iceCreamButtonColor: normalizeHexColor(branding.iceCreamButtonColor)
+    || DEFAULT_BRANDING.iceCreamButtonColor,
+  otherProductButtonColor: normalizeHexColor(branding.otherProductButtonColor)
+    || DEFAULT_BRANDING.otherProductButtonColor,
   sidebarIcon: branding.sidebarIcon || null,
   favicon: branding.favicon || null
 });
+
+const toColorTexts = (form) => COLOR_FIELDS.reduce((acc, field) => {
+  acc[field] = form[field];
+  return acc;
+}, {});
+
+const ColorField = ({
+  label,
+  hint,
+  field,
+  previewColor,
+  textValue,
+  disabled,
+  presets,
+  onChangeText,
+  onBlurText,
+  onPick
+}) => (
+  <div className="form-control">
+    <span className="label-text mb-1 font-medium">{label}</span>
+    <div className="flex flex-wrap items-center gap-2">
+      <input
+        type="color"
+        aria-label={`Selector de ${label.toLowerCase()}`}
+        className="h-10 w-14 cursor-pointer rounded-lg border border-base-300 bg-base-100 p-1"
+        disabled={disabled}
+        value={previewColor}
+        onChange={(event) => onPick(event.target.value.toUpperCase())}
+      />
+      <input
+        type="text"
+        aria-label={`Código hexadecimal de ${label.toLowerCase()}`}
+        className="input input-bordered w-32 font-mono uppercase"
+        maxLength={7}
+        disabled={disabled}
+        value={textValue}
+        onChange={(event) => onChangeText(event.target.value)}
+        onBlur={onBlurText}
+        placeholder={DEFAULT_BRANDING[field]}
+      />
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Colores sugeridos">
+        {presets.map((color) => (
+          <button
+            key={color}
+            type="button"
+            disabled={disabled}
+            className={`h-8 w-8 rounded-full border-2 transition-transform hover:scale-105 ${previewColor === color ? 'border-base-content' : 'border-base-300'}`}
+            style={{ backgroundColor: color }}
+            title={color}
+            aria-label={`Usar color ${color}`}
+            onClick={() => onPick(color)}
+          />
+        ))}
+      </div>
+    </div>
+    <span className="label-text-alt mt-1 text-base-content/55">{hint}</span>
+  </div>
+);
 
 export default function BrandingSettings() {
   const { hasPermission } = useAuth();
   const { branding, saveBranding } = useBranding();
   const canUpdate = hasPermission('settings.branding.update');
   const [form, setForm] = useState(() => toForm(branding));
-  const [colorText, setColorText] = useState(() => toForm(branding).primaryColor);
+  const [colorTexts, setColorTexts] = useState(() => toColorTexts(toForm(branding)));
   const [isSaving, setIsSaving] = useState(false);
   const [uploadingField, setUploadingField] = useState('');
   const [error, setError] = useState('');
@@ -38,10 +102,14 @@ export default function BrandingSettings() {
   useEffect(() => {
     const next = toForm(branding);
     setForm(next);
-    setColorText(next.primaryColor);
+    setColorTexts(toColorTexts(next));
   }, [branding]);
 
-  const previewColor = normalizeHexColor(colorText) || form.primaryColor || DEFAULT_BRANDING.primaryColor;
+  const previewColors = useMemo(() => COLOR_FIELDS.reduce((acc, field) => {
+    acc[field] = normalizeHexColor(colorTexts[field]) || form[field] || DEFAULT_BRANDING[field];
+    return acc;
+  }, {}), [colorTexts, form]);
+  const previewColor = previewColors.primaryColor;
   const previewContent = useMemo(() => getPrimaryContentColor(previewColor), [previewColor]);
   const sidebarPreview = brandImageSource(form.sidebarIcon, DEFAULT_LOGO_URL);
   const faviconPreview = brandImageSource(form.favicon, DEFAULT_LOGO_URL);
@@ -52,22 +120,36 @@ export default function BrandingSettings() {
     setError('');
   };
 
-  const handleColorText = (value) => {
-    setColorText(value);
+  const handleColorText = (field, value) => {
+    setColorTexts((current) => ({ ...current, [field]: value }));
     const normalized = normalizeHexColor(value);
-    if (normalized) updateField('primaryColor', normalized);
+    if (normalized) updateField(field, normalized);
     else setSuccess('');
   };
 
-  const handleColorBlur = () => {
-    const normalized = normalizeHexColor(colorText);
+  const handleColorBlur = (field) => {
+    const normalized = normalizeHexColor(colorTexts[field]);
     if (!normalized) {
-      setColorText(form.primaryColor);
-      setError('El color primario debe tener formato hexadecimal (#RRGGBB).');
+      setColorTexts((current) => ({
+        ...current,
+        [field]: form[field] || DEFAULT_BRANDING[field]
+      }));
+      const labels = {
+        primaryColor: 'El color primario',
+        iceCreamButtonColor: 'El color de botones de helados',
+        otherProductButtonColor: 'El color de botones de otros productos'
+      };
+      setError(`${labels[field]} debe tener formato hexadecimal (#RRGGBB).`);
     } else {
-      setColorText(normalized);
-      updateField('primaryColor', normalized);
+      setColorTexts((current) => ({ ...current, [field]: normalized }));
+      updateField(field, normalized);
     }
+  };
+
+  const handlePickColor = (field, color) => {
+    const normalized = normalizeHexColor(color) || color;
+    setColorTexts((current) => ({ ...current, [field]: normalized }));
+    updateField(field, normalized);
   };
 
   const handleImageUpload = async (field, file, maxDimension) => {
@@ -100,7 +182,9 @@ export default function BrandingSettings() {
 
     const systemName = form.systemName.trim();
     const tabTitle = form.tabTitle.trim();
-    const primaryColor = normalizeHexColor(colorText);
+    const primaryColor = normalizeHexColor(colorTexts.primaryColor);
+    const iceCreamButtonColor = normalizeHexColor(colorTexts.iceCreamButtonColor);
+    const otherProductButtonColor = normalizeHexColor(colorTexts.otherProductButtonColor);
     if (!systemName) {
       setError('El nombre del sistema es obligatorio.');
       return;
@@ -121,6 +205,14 @@ export default function BrandingSettings() {
       setError('El color primario debe tener formato hexadecimal (#RRGGBB).');
       return;
     }
+    if (!iceCreamButtonColor) {
+      setError('El color de botones de helados debe tener formato hexadecimal (#RRGGBB).');
+      return;
+    }
+    if (!otherProductButtonColor) {
+      setError('El color de botones de otros productos debe tener formato hexadecimal (#RRGGBB).');
+      return;
+    }
 
     setIsSaving(true);
     try {
@@ -128,12 +220,14 @@ export default function BrandingSettings() {
         systemName,
         tabTitle,
         primaryColor,
+        iceCreamButtonColor,
+        otherProductButtonColor,
         sidebarIcon: form.sidebarIcon,
         favicon: form.favicon
       });
       const next = toForm(saved);
       setForm(next);
-      setColorText(next.primaryColor);
+      setColorTexts(toColorTexts(next));
       setSuccess('Personalización guardada y aplicada al sistema.');
     } catch (requestError) {
       setError(
@@ -197,53 +291,44 @@ export default function BrandingSettings() {
             </span>
           </label>
 
-          <div className="form-control">
-            <span className="label-text mb-1 font-medium">Color primario del sistema</span>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="color"
-                aria-label="Selector de color primario"
-                className="h-10 w-14 cursor-pointer rounded-lg border border-base-300 bg-base-100 p-1"
-                disabled={!canUpdate}
-                value={previewColor}
-                onChange={(event) => {
-                  setColorText(event.target.value.toUpperCase());
-                  updateField('primaryColor', event.target.value.toUpperCase());
-                }}
-              />
-              <input
-                type="text"
-                aria-label="Código hexadecimal del color primario"
-                className="input input-bordered w-32 font-mono uppercase"
-                maxLength={7}
-                disabled={!canUpdate}
-                value={colorText}
-                onChange={(event) => handleColorText(event.target.value)}
-                onBlur={handleColorBlur}
-                placeholder="#2563EB"
-              />
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Colores sugeridos">
-                {COLOR_PRESETS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    disabled={!canUpdate}
-                    className={`h-8 w-8 rounded-full border-2 transition-transform hover:scale-105 ${previewColor === color ? 'border-base-content' : 'border-base-300'}`}
-                    style={{ backgroundColor: color }}
-                    title={color}
-                    aria-label={`Usar color ${color}`}
-                    onClick={() => {
-                      setColorText(color);
-                      updateField('primaryColor', color);
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-            <span className="label-text-alt mt-1 text-base-content/55">
-              Se aplica a botones principales, enlaces activos, menú lateral y pantalla de inicio de sesión.
-            </span>
-          </div>
+          <ColorField
+            label="Color primario del sistema"
+            hint="Se aplica a botones principales, enlaces activos, menú lateral y pantalla de inicio de sesión."
+            field="primaryColor"
+            previewColor={previewColors.primaryColor}
+            textValue={colorTexts.primaryColor}
+            disabled={!canUpdate}
+            presets={COLOR_PRESETS}
+            onChangeText={(value) => handleColorText('primaryColor', value)}
+            onBlurText={() => handleColorBlur('primaryColor')}
+            onPick={(color) => handlePickColor('primaryColor', color)}
+          />
+
+          <ColorField
+            label="Color de botones de helados"
+            hint="Define el tono de los botones rápidos de productos tipo helado en la pantalla de ventas."
+            field="iceCreamButtonColor"
+            previewColor={previewColors.iceCreamButtonColor}
+            textValue={colorTexts.iceCreamButtonColor}
+            disabled={!canUpdate}
+            presets={ICE_CREAM_COLOR_PRESETS}
+            onChangeText={(value) => handleColorText('iceCreamButtonColor', value)}
+            onBlurText={() => handleColorBlur('iceCreamButtonColor')}
+            onPick={(color) => handlePickColor('iceCreamButtonColor', color)}
+          />
+
+          <ColorField
+            label="Color de botones de otros productos"
+            hint="Define el tono de los botones rápidos de recipientes y toppings en la pantalla de ventas."
+            field="otherProductButtonColor"
+            previewColor={previewColors.otherProductButtonColor}
+            textValue={colorTexts.otherProductButtonColor}
+            disabled={!canUpdate}
+            presets={OTHER_PRODUCT_COLOR_PRESETS}
+            onChangeText={(value) => handleColorText('otherProductButtonColor', value)}
+            onBlurText={() => handleColorBlur('otherProductButtonColor')}
+            onPick={(color) => handlePickColor('otherProductButtonColor', color)}
+          />
 
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="rounded-xl border border-base-300 p-4">
@@ -374,6 +459,20 @@ export default function BrandingSettings() {
                     style={{ backgroundColor: previewColor, color: previewContent }}
                   >
                     Acción principal
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <span
+                      className="pos-product-chip pos-product-chip-active px-2 py-1 text-[10px] font-semibold"
+                      style={{ '--chip-color': previewColors.iceCreamButtonColor }}
+                    >
+                      Helado
+                    </span>
+                    <span
+                      className="pos-product-chip px-2 py-1 text-[10px] font-semibold"
+                      style={{ '--chip-color': previewColors.otherProductButtonColor }}
+                    >
+                      Topping
+                    </span>
                   </div>
                 </div>
               </div>

@@ -445,8 +445,9 @@ export default function SalesTrendReport() {
                 </ResponsiveContainer>
               </div>
             </div>
-            <div className="min-w-0 overflow-x-auto">
+            <div className="min-w-0">
               <h2 className="mb-3 text-lg font-semibold">Estadísticas por día</h2>
+              <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
               <table className="table table-sm table-zebra">
                 <thead><tr><th>Día</th><th>Promedio</th><th>Total</th><th>Ventas</th></tr></thead>
                 <tbody>{report.weekdayStats.map((weekday) => (
@@ -455,6 +456,7 @@ export default function SalesTrendReport() {
                   </tr>
                 ))}</tbody>
               </table>
+              </div>
               {bestByTotal && <p className="mt-3 text-sm text-base-content/65">Mayor venta acumulada: <strong>{bestByTotal.label}</strong> · {money(bestByTotal.total)}</p>}
             </div>
           </section>

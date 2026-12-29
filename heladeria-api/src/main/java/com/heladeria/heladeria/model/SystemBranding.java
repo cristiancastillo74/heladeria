@@ -28,6 +28,12 @@ public class SystemBranding {
     @Column(nullable = false, length = 7)
     private String primaryColor;
 
+    @Column(length = 7)
+    private String iceCreamButtonColor;
+
+    @Column(length = 7)
+    private String otherProductButtonColor;
+
     @Column(columnDefinition = "LONGTEXT")
     private String sidebarIcon;
 
