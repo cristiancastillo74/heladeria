@@ -554,7 +554,6 @@ const Sales = () => {
         containerClassName="w-full min-w-0 max-w-none p-0"
         tableWrapperClassName="pos-sale-table-card"
         tableClassName="table pos-sale-table min-w-[760px] text-sm"
-        theadClassName=""
         renderRow={(item, idx) => {
           const additions = getMandatoryAdditions(item);
           const unitPrice = item.price + (item.extraBall ? 0.5 : 0);
