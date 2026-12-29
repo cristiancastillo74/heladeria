@@ -17,6 +17,7 @@ const Products = () => {
     const [error, setError]                     = useState(null);
     const [categories, setCategories]           = useState([]);
     const [filters, setFilters]                 = useState({ name: '', code: '', category: '' });
+    const [activeTab, setActiveTab]             = useState('iceCream');
     const [productStatuses, setProductStatuses] = useState([]);
     const [currentProduct, setCurrentProduct]   = useState({ name: "", code: "", category: "", unitOfMeasure: "unidad", status: "", price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
     const [isEditing, setIsEditing]             = useState(false); // false = crear, true = editar
@@ -78,6 +79,9 @@ const Products = () => {
         await saveProduct(currentProduct); // tu backend decide si es update o create según tenga id
         const updated = await getProducts();
         setProducts(updated);
+        const isIceCreamProduct = Boolean(currentProduct.isIceCream)
+          || Number(currentProduct.ballsPerUnit || 0) > 0;
+        setActiveTab(isIceCreamProduct ? 'iceCream' : 'others');
         document.getElementById("product_modal").close();
         setCurrentProduct({ name: "", code: "", category: "", unitOfMeasure: "unidad", status: productStatuses[0] || 'ACTIVO', price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
       } catch (err) {
@@ -118,6 +122,22 @@ const Products = () => {
       && matchesOption(product.category, filters.category)
     ), [products, filters]);
 
+    const isIceCreamProduct = (product) =>
+      Boolean(product?.isIceCream) || Number(product?.ballsPerUnit || 0) > 0;
+
+    const iceCreamProducts = useMemo(
+      () => filteredProducts.filter((product) => isIceCreamProduct(product)),
+      [filteredProducts]
+    );
+
+    const otherProducts = useMemo(
+      () => filteredProducts.filter((product) => !isIceCreamProduct(product)),
+      [filteredProducts]
+    );
+
+    const displayedProducts = activeTab === 'iceCream' ? iceCreamProducts : otherProducts;
+    const showBallsColumn = activeTab === 'iceCream';
+
     if(loading) return <p className='text-center mt-10'>Cargando Productos..</p>
     if(error)   return <p className='text-center mt-10 text-red-500'>{error}</p>
 
@@ -132,9 +152,34 @@ return (
       </h1>
     </div>
 
+    {/* Tabs por tipo de producto */}
+    <div role="tablist" className="tabs tabs-bordered mb-4" aria-label="Tipo de producto">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'iceCream'}
+        className={`tab ${activeTab === 'iceCream' ? 'tab-active' : ''}`}
+        onClick={() => setActiveTab('iceCream')}
+      >
+        <span>Helados</span>
+        <span aria-hidden="true" className="badge badge-sm ml-2">{iceCreamProducts.length}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeTab === 'others'}
+        className={`tab ${activeTab === 'others' ? 'tab-active' : ''}`}
+        onClick={() => setActiveTab('others')}
+      >
+        <span>Otros productos</span>
+        <span aria-hidden="true" className="badge badge-sm ml-2">{otherProducts.length}</span>
+      </button>
+    </div>
+
     {/* Tabla */}
     <div className="w-full min-w-0 overflow-x-auto">
       <PaginatedTable
+        key={activeTab}
         auditType="ProductController:helados-product"
         columns={[
           'ID',
@@ -146,10 +191,13 @@ return (
           'UNIDAD DE MEDIDA',
           'PRECIO VENTA',
           'PRECIO COMPRA',
-          'BOLAS POR UNI',
+          ...(showBallsColumn ? ['BOLAS POR UNI'] : []),
           'ACCIONES'
         ]}
-        data={filteredProducts}
+        data={displayedProducts}
+        emptyMessage={activeTab === 'iceCream'
+          ? 'No hay productos tipo helado para mostrar.'
+          : 'No hay otros productos para mostrar.'}
         filterTitle="Filtrar productos"
         filterFields={[
           { key: 'name', label: 'Producto', type: 'text', placeholder: 'Buscar producto...' },
@@ -180,7 +228,9 @@ return (
                 ? '—'
                 : `$ ${product.purchasePrice}`}
             </td>
-            <td className="text-center">{product.ballsPerUnit}</td>
+            {showBallsColumn && (
+              <td className="text-center">{product.ballsPerUnit}</td>
+            )}
 
             <td>
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
@@ -232,7 +282,9 @@ return (
           { label: 'UNIDAD DE MEDIDA', key: 'unitOfMeasure', type: 'string' },
           { label: 'PRECIO VENTA', key: 'price', type: 'number' },
           { label: 'PRECIO COMPRA', key: 'purchasePrice', type: 'number' },
-          { label: 'BOLAS POR UNI', key: 'ballsPerUnit', type: 'number' }
+          ...(showBallsColumn
+            ? [{ label: 'BOLAS POR UNI', key: 'ballsPerUnit', type: 'number' }]
+            : [])
         ]}
       />
     </div>

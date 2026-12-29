@@ -73,6 +73,7 @@ public final class PermissionCatalog {
         add(d, "sales.update", "Editar venta", "Ventas", "Corregir pagos, artículos y cantidades de una venta");
         add(d, "sales.delete", "Eliminar venta", "Ventas", "Eliminar ventas y restaurar inventario");
         add(d, "sales.inventory.view", "Consultar inventario para venta", "Ventas", "Consultar productos y cilindros disponibles al registrar una venta");
+        add(d, "sales.kpis.view", "Ver KPIs de ventas", "Ventas", "Ver los indicadores KPI de la pantalla de ventas");
 
         // ===== Gastos =====
         add(d, "expenses.view", "Consultar gastos", "Gastos", "Ver el listado de gastos");
@@ -80,6 +81,7 @@ public final class PermissionCatalog {
         add(d, "expenses.update", "Editar gasto", "Gastos", "Editar gastos existentes");
         add(d, "expenses.delete", "Eliminar gasto", "Gastos", "Eliminar gastos");
         add(d, "expenses.date.manage", "Definir fecha de gasto", "Gastos", "Permite indicar una fecha distinta a la actual al registrar gastos");
+        add(d, "expenses.kpis.view", "Ver KPIs de gastos", "Gastos", "Ver los indicadores KPI de la pantalla de gastos");
 
         // ===== Catálogo de cilindros =====
         crud(d, "cylinders", "Catálogo de cilindros", "cilindro", "cilindros");

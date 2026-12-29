@@ -1,5 +1,6 @@
 package com.heladeria.heladeria.repository;
 
+import com.heladeria.heladeria.dto.FlavorSalesDTO;
 import com.heladeria.heladeria.dto.SalesReportDTO;
 import com.heladeria.heladeria.model.SaleItem;
 import org.springframework.data.domain.Page;
@@ -162,5 +163,66 @@ public interface SaleItemRepository extends JpaRepository<SaleItem, Long> {
             @Param("endDate") LocalDateTime endDate,
             @Param("branchId") Long branchId,
             @Param("excludedCodes") List<String> excludedCodes
+    );
+
+    @Query("""
+        SELECT new com.heladeria.heladeria.dto.ProductSalesDTO(
+            i.product.name, SUM(i.quantity), SUM(i.price * i.quantity)
+        )
+        FROM SaleItem i JOIN i.sale s
+        WHERE s.createdAt >= :startDate AND s.createdAt < :endDate
+        AND (:branchId IS NULL OR s.branch.id = :branchId)
+        AND (:userId IS NULL OR s.user.idUser = :userId)
+        GROUP BY i.product.name
+        ORDER BY SUM(i.quantity) DESC
+    """)
+    List<ProductSalesDTO> getTopProductForScope(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("branchId") Long branchId,
+            @Param("userId") Long userId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT new com.heladeria.heladeria.dto.FlavorSalesDTO(
+            selection.cylinder.flavor, SUM(selection.balls)
+        )
+        FROM SaleFlavorSelection selection
+        JOIN selection.saleItem item
+        JOIN item.sale sale
+        WHERE sale.createdAt >= :startDate AND sale.createdAt < :endDate
+        AND (:branchId IS NULL OR sale.branch.id = :branchId)
+        AND (:userId IS NULL OR sale.user.idUser = :userId)
+        GROUP BY selection.cylinder.flavor
+        ORDER BY SUM(selection.balls) DESC
+    """)
+    List<FlavorSalesDTO> getTopFlavorForScope(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("branchId") Long branchId,
+            @Param("userId") Long userId,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT new com.heladeria.heladeria.dto.FlavorSalesDTO(
+            selection.cylinder.flavor, SUM(selection.balls)
+        )
+        FROM SaleFlavorSelection selection
+        JOIN selection.saleItem item
+        JOIN item.sale sale
+        WHERE sale.createdAt >= :startDate AND sale.createdAt < :endDate
+        AND (:branchId IS NULL OR sale.branch.id = :branchId)
+        AND (:userId IS NULL OR sale.user.idUser = :userId)
+        GROUP BY selection.cylinder.flavor
+        ORDER BY SUM(selection.balls) ASC
+    """)
+    List<FlavorSalesDTO> getLeastFlavorForScope(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("branchId") Long branchId,
+            @Param("userId") Long userId,
+            Pageable pageable
     );
 }

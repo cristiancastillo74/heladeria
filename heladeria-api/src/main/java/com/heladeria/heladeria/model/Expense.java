@@ -1,5 +1,6 @@
 package com.heladeria.heladeria.model;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -29,6 +30,10 @@ public class Expense {
 
     @Enumerated(EnumType.STRING)
     private TypeExpense typeExpense;
+
+    @Enumerated(EnumType.STRING)
+    @JsonAlias({"expenseClassification", "clasificacion", "classificationExpense"})
+    private ExpenseClassification classification;
 
     @CreatedDate
     private LocalDateTime createdAt;

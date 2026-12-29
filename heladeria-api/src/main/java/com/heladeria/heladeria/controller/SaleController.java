@@ -3,10 +3,14 @@ package com.heladeria.heladeria.controller;
 import com.heladeria.heladeria.model.Sale;
 import com.heladeria.heladeria.model.SaleItem;
 import com.heladeria.heladeria.model.User;
+import com.heladeria.heladeria.dto.FlavorSalesDTO;
+import com.heladeria.heladeria.dto.ProductSalesDTO;
 import com.heladeria.heladeria.dto.SaleFlavorDetailDTO;
 import com.heladeria.heladeria.dto.SaleHistoryDTO;
 import com.heladeria.heladeria.dto.SaleItemDetailDTO;
+import com.heladeria.heladeria.dto.SalesStatsDTO;
 import com.heladeria.heladeria.repository.BranchRepository;
+import com.heladeria.heladeria.repository.SaleItemRepository;
 import com.heladeria.heladeria.repository.SaleRepository;
 import com.heladeria.heladeria.repository.UserRepository;
 import com.heladeria.heladeria.security.UserAccessService;
@@ -24,6 +28,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -37,6 +42,10 @@ public class SaleController {
 
     @Autowired
     private SaleService saleService;
+    @Autowired
+    private SaleRepository saleRepository;
+    @Autowired
+    private SaleItemRepository saleItemRepository;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -77,6 +86,70 @@ public class SaleController {
                     actor.getIdUser(), startDate, endDate, normalizedUsername, cardPayment, pageable);
         }
         return sales.map(this::toHistory);
+    }
+
+    @GetMapping("/sale/stats")
+    @PreAuthorize("hasAuthority('sales.history.view') and hasAuthority('sales.kpis.view')")
+    public SalesStatsDTO getSalesStats(
+            @RequestParam("startDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam("endDate") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "branchId", required = false) Long branchId,
+            Authentication authentication) {
+        User actor = getActor(authentication);
+        Long scopedBranchId = null;
+        Long scopedUserId = null;
+        if (accessService.hasAllBranches(actor)) {
+            if (branchId == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona una sucursal");
+            }
+            if (!branchRepository.existsById(branchId)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sucursal no encontrada");
+            }
+            scopedBranchId = branchId;
+        } else {
+            scopedUserId = actor.getIdUser();
+        }
+
+        if (endDate.isBefore(startDate)) {
+            return new SalesStatsDTO(BigDecimal.ZERO, 0L, null, null, null,
+                    null, null, null, null, null, null);
+        }
+
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.plusDays(1).atStartOfDay();
+
+        BigDecimal totalSales = saleRepository.totalAmountForScope(start, end, scopedBranchId, scopedUserId);
+        long salesCount = saleRepository.countSalesForScope(start, end, scopedBranchId, scopedUserId);
+        List<Sale> latest = saleRepository.findLatestSalesForScope(
+                start, end, scopedBranchId, scopedUserId, PageRequest.of(0, 1));
+        Sale lastSale = latest.isEmpty() ? null : latest.get(0);
+
+        List<ProductSalesDTO> topProducts = saleItemRepository.getTopProductForScope(
+                start, end, scopedBranchId, scopedUserId, PageRequest.of(0, 1));
+        ProductSalesDTO topProduct = topProducts.isEmpty() ? null : topProducts.get(0);
+
+        List<FlavorSalesDTO> topFlavors = saleItemRepository.getTopFlavorForScope(
+                start, end, scopedBranchId, scopedUserId, PageRequest.of(0, 1));
+        FlavorSalesDTO topFlavor = topFlavors.isEmpty() ? null : topFlavors.get(0);
+
+        List<FlavorSalesDTO> leastFlavors = saleItemRepository.getLeastFlavorForScope(
+                start, end, scopedBranchId, scopedUserId, PageRequest.of(0, 1));
+        FlavorSalesDTO leastFlavor = leastFlavors.isEmpty() ? null : leastFlavors.get(0);
+
+        return new SalesStatsDTO(
+                totalSales == null ? BigDecimal.ZERO : totalSales,
+                salesCount,
+                lastSale == null ? null : lastSale.getId(),
+                lastSale == null ? null : lastSale.getCreatedAt(),
+                lastSale == null || lastSale.getTotalAmount() == null
+                        ? null : lastSale.getTotalAmount(),
+                topProduct == null ? null : topProduct.product(),
+                topProduct == null ? null : topProduct.quantity(),
+                topFlavor == null ? null : topFlavor.flavor(),
+                topFlavor == null ? null : topFlavor.ballsSold(),
+                leastFlavor == null ? null : leastFlavor.flavor(),
+                leastFlavor == null ? null : leastFlavor.ballsSold()
+        );
     }
 
     @GetMapping("/sale/{id}")

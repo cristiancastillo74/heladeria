@@ -25,6 +25,7 @@ const ProInvent = () => {
     const [confirmDeleteId, setConfirmDeleteId]         = useState(null);
     const [filters, setFilters]                         = useState({ product: '', stock: '' });
     const [showAllSummary, setShowAllSummary]           = useState(false);
+    const [activeTab, setActiveTab]                     = useState('active');
 
     useEffect(() => {
         const fetchProInvents = async () =>{
@@ -83,6 +84,7 @@ const ProInvent = () => {
             }, !isEditing && addToExisting);
             const update = await getProInvents();
             setProInvents(update);
+            if (Number(currentProInvent.stock) > 0) setActiveTab('active');
             document.getElementById("pro_invent_modal").close();
             setCurrentProInvent({ product: null, stock: "" ,user:null, branch:null })
         }catch(err){
@@ -116,6 +118,25 @@ const ProInvent = () => {
       matchesText(item.product?.name, filters.product)
       && matchesNumber(item.stock, filters.stock, 0.0001)
     ), [visibleProInvents, filters]);
+
+    const activeProInvents = useMemo(
+      () => filteredProInvents.filter((item) => Number(item.stock || 0) > 0),
+      [filteredProInvents]
+    );
+
+    const emptyProInvents = useMemo(
+      () => filteredProInvents.filter((item) => Number(item.stock || 0) <= 0),
+      [filteredProInvents]
+    );
+
+    const displayedProInvents = useMemo(() => {
+      const source = activeTab === 'active' ? activeProInvents : emptyProInvents;
+      return source.map((item) => ({
+        ...item,
+        productName: item.product?.name || 'Producto no asignado',
+        branchName: item.branch?.name || 'Sin sucursal'
+      }));
+    }, [activeTab, activeProInvents, emptyProInvents]);
 
     const inventoryMetrics = useMemo(() => {
       const productKeys = new Set();
@@ -265,16 +286,43 @@ return (
           <div>
             <h2 className="text-base font-semibold">Existencias por producto</h2>
             <p className="mt-0.5 text-xs text-base-content/55">
-              {numberFormat(filteredProInvents.length)} registros mostrados
+              {numberFormat(displayedProInvents.length)} registros mostrados
             </p>
           </div>
         </div>
 
+        <div role="tablist" className="tabs tabs-bordered mb-4" aria-label="Estado del inventario de productos">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'active'}
+            className={`tab ${activeTab === 'active' ? 'tab-active' : ''}`}
+            onClick={() => setActiveTab('active')}
+          >
+            <span>Activos</span>
+            <span aria-hidden="true" className="badge badge-sm ml-2">{activeProInvents.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'empty'}
+            className={`tab ${activeTab === 'empty' ? 'tab-active' : ''}`}
+            onClick={() => setActiveTab('empty')}
+          >
+            <span>Vacíos</span>
+            <span aria-hidden="true" className="badge badge-sm ml-2">{emptyProInvents.length}</span>
+          </button>
+        </div>
+
         <div className="w-full min-w-0 overflow-x-auto">
           <PaginatedTable
+            key={activeTab}
             columns={['ID', 'PRODUCTO', 'EXISTENCIA', 'SUCURSAL', 'ACCIONES']}
             auditType="ProductInventoryController:helados-productInventory"
-            data={filteredProInvents}
+            data={displayedProInvents}
+            emptyMessage={activeTab === 'active'
+              ? 'No hay productos con existencia disponible.'
+              : 'No hay productos en cero.'}
             renderRow={(proInvent) => (
               <tr key={proInvent.id} className="hover:bg-base-200">
                 <td className="text-center">{proInvent.id}</td>
@@ -322,9 +370,9 @@ return (
             defaultSort={{ key: 'id', direction: 'desc' }}
             sortConfig={[
               { label: 'ID', key: 'id', type: 'number' },
-              { label: 'PRODUCTO', key: 'name', type: 'string' },
+              { label: 'PRODUCTO', key: 'productName', type: 'string' },
               { label: 'EXISTENCIA', key: 'stock', type: 'number' },
-              { label: 'SUCURSAL', key: 'branch', type: 'string' },
+              { label: 'SUCURSAL', key: 'branchName', type: 'string' },
             ]}
             containerClassName="w-full"
           />

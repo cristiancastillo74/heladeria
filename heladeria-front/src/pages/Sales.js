@@ -390,8 +390,8 @@ const Sales = () => {
   if(error)   return <p className='text-center mt-10 text-red-500'>{error}</p>
 
   return (
-    <div className="p-6">
-      <h1 className="text-xl font-bold mb-4">Pantalla de Ventas</h1>
+    <div className="-mx-4 -mt-4 min-h-full w-auto max-w-none overflow-x-hidden bg-base-100 px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-8">
+      <h1 className="mb-5 text-xl font-bold sm:text-2xl">PANTALLA DE VENTAS</h1>
 
       <div className="mb-3 flex items-end gap-1 overflow-x-auto border-b border-base-300" role="tablist" aria-label="Ventas abiertas">
         {salesWorkspace.tabs.map((tab) => (

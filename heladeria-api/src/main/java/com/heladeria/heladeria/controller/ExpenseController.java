@@ -6,6 +6,7 @@ import com.heladeria.heladeria.model.User;
 import com.heladeria.heladeria.repository.BranchRepository;
 import com.heladeria.heladeria.repository.ExpenseRepository;
 import com.heladeria.heladeria.repository.UserRepository;
+import com.heladeria.heladeria.model.ExpenseClassification;
 import com.heladeria.heladeria.model.TypeExpense;
 import com.heladeria.heladeria.security.UserAccessService;
 import com.heladeria.heladeria.service.ExpenseService;
@@ -56,6 +57,12 @@ public class ExpenseController {
     @PreAuthorize("hasAuthority('expenses.view')")
     public TypeExpense[] getType(){
         return TypeExpense.values();
+    }
+
+    @GetMapping("/expenses/classifications")
+    @PreAuthorize("hasAuthority('expenses.view')")
+    public ExpenseClassification[] getClassifications(){
+        return ExpenseClassification.values();
     }
 
     @PostMapping("/expenses")

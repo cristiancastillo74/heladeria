@@ -5,6 +5,7 @@ import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import AuditLogButton from '../component/AuditLogButton';
 import { useAuth } from '../context/AuthContext';
 import { matchesNumber, matchesOption, matchesText } from '../utils/tableFilters';
+import { EXPENSE_CLASSIFICATIONS, expenseClassificationLabel } from '../utils/expenseClassifications';
 
 const getTodayForInput = () => {
   const today = new Date();
@@ -13,13 +14,32 @@ const getTodayForInput = () => {
   return `${today.getFullYear()}-${month}-${day}`;
 };
 
+const getMonthStartForInput = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-01`;
+};
+
+const toDateKey = (value) => {
+  if (!value) return '';
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+const formatMoney = (value) => `$${Number(value || 0).toFixed(2)}`;
+
 const Expenses = () => {
     const [expense,     setExpense]                     = useState([]);
     const [isLoading, setIsLoading]                     = useState(true);
     const [isError,     setIsError]                     = useState(null);
     const [confirmDeleteId, setconfirmDeleteId]         = useState(null);
     const [confirmDeleteDesc, setConfirmDeleteDesc]     = useState('');
-    const [currentExpense, setCurrentExpense]           = useState({descripcion:'', amount:0, user:null, branch:null});
+    const [currentExpense, setCurrentExpense]           = useState({descripcion:'', amount:0, typeExpense:'', classification:'', user:null, branch:null});
     const [isEditing, setIsEditing]                     = useState(false);
     const [saveError, setSaveError]                     = useState('');
     const { currentUser, activeBranch, activeBranchId, isGlobalAdmin, hasPermission } = useAuth();
@@ -28,9 +48,12 @@ const Expenses = () => {
     const canDelete = hasPermission('expenses.delete');
     const canSetExpenseDate = hasPermission('expenses.date.manage');
     const canViewAudit = hasPermission('audit.view');
+    const canViewKpis = hasPermission('expenses.kpis.view');
     const canSeeActions = canViewAudit || canUpdate || canDelete;
     const [typeExpenseOptions, setTypeExpenseOptions]   = useState([]);
-    const [filters, setFilters]                         = useState({ descripcion: '', amount: '', typeExpense: '' });
+    const [filters, setFilters]                         = useState({ descripcion: '', amount: '', typeExpense: '', classification: '' });
+    const [kpiStartDate, setKpiStartDate]               = useState(getMonthStartForInput());
+    const [kpiEndDate, setKpiEndDate]                   = useState(getTodayForInput());
 
     useEffect(() => {
         const fetchExpenses = async () =>{
@@ -81,13 +104,60 @@ const Expenses = () => {
         matchesText(item.descripcion, filters.descripcion)
         && matchesNumber(item.amount, filters.amount, 0.005)
         && matchesOption(item.typeExpense, filters.typeExpense)
+        && matchesOption(item.classification, filters.classification)
       ), [visibleExpenses, filters]);
+
+      const kpiExpenses = useMemo(() => {
+        if (!kpiStartDate || !kpiEndDate || kpiEndDate < kpiStartDate) return [];
+        return visibleExpenses.filter((item) => {
+          const dateKey = toDateKey(item.expenseDate || item.createdAt);
+          return dateKey && dateKey >= kpiStartDate && dateKey <= kpiEndDate;
+        });
+      }, [visibleExpenses, kpiStartDate, kpiEndDate]);
+
+      const expenseMetrics = useMemo(() => {
+        let largestFixed = null;
+        let largestVariable = null;
+        let lastExpense = null;
+        let total = 0;
+
+        kpiExpenses.forEach((item) => {
+          const amount = Number(item.amount) || 0;
+          total += amount;
+
+          if (item.typeExpense === 'GASTO_FIJO'
+            && (!largestFixed || amount > (Number(largestFixed.amount) || 0))) {
+            largestFixed = item;
+          }
+          if (item.typeExpense === 'GASTO_VARIABLE'
+            && (!largestVariable || amount > (Number(largestVariable.amount) || 0))) {
+            largestVariable = item;
+          }
+
+          const itemDate = toDateKey(item.expenseDate || item.createdAt);
+          const lastDate = toDateKey(lastExpense?.expenseDate || lastExpense?.createdAt);
+          const itemTime = new Date(item.createdAt || item.expenseDate || 0).getTime() || 0;
+          const lastTime = new Date(lastExpense?.createdAt || lastExpense?.expenseDate || 0).getTime() || 0;
+          if (!lastExpense || itemDate > lastDate || (itemDate === lastDate && itemTime > lastTime)) {
+            lastExpense = item;
+          }
+        });
+
+        return {
+          largestFixed,
+          largestVariable,
+          lastExpense,
+          count: kpiExpenses.length,
+          total
+        };
+      }, [kpiExpenses]);
 
     const openCreateModal = () => {
         setCurrentExpense({
             descripcion: '',
             amount: '',
             typeExpense: '',
+            classification: '',
             expenseDate: getTodayForInput(),
             user: currentUser,
             branch: activeBranch || null
@@ -101,6 +171,8 @@ const Expenses = () => {
         setCurrentExpense({
           ...expenseItem,
           amount: String(expenseItem.amount ?? ''),
+          typeExpense: expenseItem.typeExpense || '',
+          classification: expenseItem.classification || '',
           expenseDate: expenseItem.expenseDate || expenseItem.createdAt?.slice(0, 10) || '',
           branch: expenseItem.branch || null
         });
@@ -123,6 +195,7 @@ const Expenses = () => {
                 descripcion: currentExpense.descripcion.trim(),
                 amount: Number(currentExpense.amount),
                 typeExpense: currentExpense.typeExpense,
+                classification: currentExpense.classification || null,
                 ...(canSetExpenseDate ? { expenseDate: currentExpense.expenseDate } : {}),
                 user: currentUser ? { idUser: currentUser.id } : null,
                 branch: { id: Number(branchForExpense.id) }
@@ -131,7 +204,7 @@ const Expenses = () => {
             const update = await getExpenses();
             setExpense(update);
             document.getElementById('save_modal').close();
-            setCurrentExpense({descripcion:'', amount:'', typeExpense:'', user: currentUser, branch: activeBranch});
+            setCurrentExpense({descripcion:'', amount:'', typeExpense:'', classification:'', user: currentUser, branch: activeBranch});
         }catch(error){
             console.error('Error al registrar gasto:', error.response?.data || error.message);
             const responseMessage = error.response?.data;
@@ -181,6 +254,129 @@ return (
       )}
     </div>
 
+    {/* KPIs y periodo */}
+    {canViewKpis && (
+    <section className="mb-5" aria-label="Indicadores de gastos">
+      <div className="app-card mb-4 flex flex-wrap items-end gap-3 p-4">
+        <label className="form-control">
+          <span className="label-text mb-1 text-xs font-semibold uppercase tracking-wide text-base-content/65">Desde</span>
+          <input
+            type="date"
+            className="input input-bordered input-sm"
+            value={kpiStartDate}
+            onChange={(e) => setKpiStartDate(e.target.value)}
+            aria-label="Fecha inicio de indicadores"
+          />
+        </label>
+        <label className="form-control">
+          <span className="label-text mb-1 text-xs font-semibold uppercase tracking-wide text-base-content/65">Hasta</span>
+          <input
+            type="date"
+            className="input input-bordered input-sm"
+            value={kpiEndDate}
+            onChange={(e) => setKpiEndDate(e.target.value)}
+            aria-label="Fecha fin de indicadores"
+          />
+        </label>
+        {kpiEndDate < kpiStartDate && (
+          <p className="text-sm text-error">La fecha final debe ser igual o posterior a la fecha inicial.</p>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <article className="app-kpi-card">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-base-content/55">Gasto más grande fijo</p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight">
+              {formatMoney(expenseMetrics.largestFixed?.amount)}
+            </p>
+            <p className="mt-1 truncate text-xs text-base-content/55" title={expenseMetrics.largestFixed?.descripcion || ''}>
+              {expenseMetrics.largestFixed?.descripcion || 'Sin gastos fijos en el periodo'}
+            </p>
+          </div>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-600">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3v18" />
+              <path d="M17 7.5c-1.2-1-2.8-1.5-5-1.5-2.8 0-4.5 1.2-4.5 3s1.7 2.7 5 3.3c3 .6 4.5 1.5 4.5 3.2 0 1.8-1.8 3-4.8 3-2.2 0-4-.5-5.2-1.5" />
+            </svg>
+          </span>
+        </article>
+
+        <article className="app-kpi-card">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-base-content/55">Gasto más grande variable</p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight">
+              {formatMoney(expenseMetrics.largestVariable?.amount)}
+            </p>
+            <p className="mt-1 truncate text-xs text-base-content/55" title={expenseMetrics.largestVariable?.descripcion || ''}>
+              {expenseMetrics.largestVariable?.descripcion || 'Sin gastos variables en el periodo'}
+            </p>
+          </div>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-orange-500/10 text-orange-600">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 19V5" />
+              <path d="M4 19h16" />
+              <path d="m7 15 3-4 3 2 4-6" />
+            </svg>
+          </span>
+        </article>
+
+        <article className="app-kpi-card">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-base-content/55">Último gasto</p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight">
+              {formatMoney(expenseMetrics.lastExpense?.amount)}
+            </p>
+            <p className="mt-1 truncate text-xs text-base-content/55" title={expenseMetrics.lastExpense?.descripcion || ''}>
+              {expenseMetrics.lastExpense
+                ? `${expenseMetrics.lastExpense.descripcion} · ${toDateKey(expenseMetrics.lastExpense.expenseDate || expenseMetrics.lastExpense.createdAt) || '—'}`
+                : 'Sin gastos en el periodo'}
+            </p>
+          </div>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+          </span>
+        </article>
+
+        <article className="app-kpi-card">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-base-content/55">Cantidad de gastos</p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight">{expenseMetrics.count}</p>
+            <p className="mt-1 text-xs text-base-content/55">Registros en el periodo seleccionado</p>
+          </div>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-500/10 text-indigo-500">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M8 6h12" />
+              <path d="M8 12h12" />
+              <path d="M8 18h12" />
+              <path d="M4 6h.01" />
+              <path d="M4 12h.01" />
+              <path d="M4 18h.01" />
+            </svg>
+          </span>
+        </article>
+
+        <article className="app-kpi-card">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-base-content/55">Monto gastado en total</p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight">{formatMoney(expenseMetrics.total)}</p>
+            <p className="mt-1 text-xs text-base-content/55">Suma de gastos del periodo</p>
+          </div>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-rose-500/10 text-rose-600">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 7h18v10H3z" />
+              <path d="M3 10h18" />
+            </svg>
+          </span>
+        </article>
+
+      </div>
+    </section>
+    )}
+
     {/* Tabla */}
     <div className="w-full min-w-0">
       <PaginatedTable
@@ -193,6 +389,7 @@ return (
               'GASTO',
               'MONTO',
               'TIPO',
+              'CLASIFICACIÓN',
               'FECHA DEL GASTO',
               'SUCURSAL',
               'ACCIONES'
@@ -202,6 +399,7 @@ return (
               'GASTO',
               'MONTO',
               'TIPO',
+              'CLASIFICACIÓN',
               'FECHA DEL GASTO',
               'SUCURSAL'
             ]}
@@ -210,21 +408,24 @@ return (
         filterFields={[
           { key: 'descripcion', label: 'Gasto', type: 'text', placeholder: 'Buscar descripción...' },
           { key: 'amount', label: 'Monto', type: 'number', step: '0.01', placeholder: 'Ej. 15.25' },
-          { key: 'typeExpense', label: 'Tipo', type: 'select', options: expenseTypeOptions, allLabel: 'Todos los tipos' }
+          { key: 'typeExpense', label: 'Tipo', type: 'select', options: expenseTypeOptions, allLabel: 'Todos los tipos' },
+          { key: 'classification', label: 'Clasificación', type: 'select', options: EXPENSE_CLASSIFICATIONS, allLabel: 'Todas las clasificaciones' }
         ]}
         filterValues={filters}
         onFilterApply={(nextFilters) => setFilters({
           descripcion: nextFilters.descripcion || '',
           amount: nextFilters.amount || '',
-          typeExpense: nextFilters.typeExpense || ''
+          typeExpense: nextFilters.typeExpense || '',
+          classification: nextFilters.classification || ''
         })}
-        onFilterClear={() => setFilters({ descripcion: '', amount: '', typeExpense: '' })}
+        onFilterClear={() => setFilters({ descripcion: '', amount: '', typeExpense: '', classification: '' })}
         renderRow={(ex) => (
           <tr key={ex.id} className="hover:bg-base-300">
             <td className="text-center">{ex.id}</td>
             <td className="text-center">{ex.descripcion}</td>
             <td className="text-center">$ {ex.amount}</td>
             <td className="text-center">{ex.typeExpense}</td>
+            <td className="text-center">{expenseClassificationLabel(ex.classification)}</td>
             <td className="text-center">{ex.expenseDate || '—'}</td>
             <td className="text-center">
               {ex.branch?.name || 'Sin sucursal'}
@@ -269,6 +470,10 @@ return (
             </div>
 
             <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
+              <div className="min-w-0">
+                <dt className="text-xs text-base-content/60">Clasificación</dt>
+                <dd className="break-words">{expenseClassificationLabel(ex.classification)}</dd>
+              </div>
               <div className="min-w-0">
                 <dt className="text-xs text-base-content/60">Fecha del gasto</dt>
                 <dd className="break-words">{ex.expenseDate || '—'}</dd>
@@ -317,6 +522,7 @@ return (
           { label: 'GASTO', key: 'descripcion', type: 'string' },
           { label: 'MONTO', key: 'amount', type: 'number' },
           { label: 'TIPO', key: 'typeExpense', type: 'string' },
+          { label: 'CLASIFICACIÓN', key: 'classification', type: 'string' },
           { label: 'FECHA DEL GASTO', key: 'expenseDate', type: 'date' },
           { label: 'SUCURSAL', key: 'branch.name', type: 'string' }
         ]}
@@ -373,6 +579,29 @@ return (
               {typeExpenseOptions.map((type) => (
                 <option key={type} value={type}>
                   {type}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="label">
+              <span className="label-text">Clasificar el gasto</span>
+            </label>
+            <select
+              className="select select-bordered w-full"
+              value={currentExpense.classification || ''}
+              onChange={(e) =>
+                setCurrentExpense({
+                  ...currentExpense,
+                  classification: e.target.value
+                })
+              }
+            >
+              <option value="">-- Selecciona una clasificación --</option>
+              {EXPENSE_CLASSIFICATIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
                 </option>
               ))}
             </select>

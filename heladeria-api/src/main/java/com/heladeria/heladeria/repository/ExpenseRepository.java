@@ -77,4 +77,21 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
                         @Param("endDateTime") LocalDateTime endDateTime,
                         @Param("branchId") Long branchId
         );
+
+        @Query("""
+        SELECT e FROM Expense e
+        WHERE (
+                e.expenseDate BETWEEN :startDate AND :endDate
+                OR (e.expenseDate IS NULL AND e.createdAt >= :startDateTime AND e.createdAt < :endDateTime)
+        )
+        AND (:branchId IS NULL OR e.branch.id = :branchId)
+        ORDER BY e.expenseDate DESC, e.createdAt DESC, e.id DESC
+        """)
+        List<Expense> findExpensesForBalance(
+                        @Param("startDate") LocalDate startDate,
+                        @Param("endDate") LocalDate endDate,
+                        @Param("startDateTime") LocalDateTime startDateTime,
+                        @Param("endDateTime") LocalDateTime endDateTime,
+                        @Param("branchId") Long branchId
+        );
 }

@@ -3,13 +3,27 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { DeleteIcon, EditIcon } from '../assets/icons';
 import { useAuth } from '../context/AuthContext';
-import { deleteSale, getSalesHistory } from '../services/saleService';
+import { deleteSale, getSalesHistory, getSalesStats } from '../services/saleService';
 import { API_URL } from '../config/api';
 import AuditLogButton from '../component/AuditLogButton';
 import PaginatedTable from '../component/PaginatedTable';
 
 const currency = (amount) => `$${Number(amount || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : '—';
+const numberFormat = (value) => Number(value || 0).toLocaleString('es-SV', {
+  maximumFractionDigits: 2
+});
+const getTodayForInput = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-${day}`;
+};
+const getMonthStartForInput = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-01`;
+};
 const toDateInput = (value) => {
   const match = String(value || '').match(/^(\d{4}-\d{2}-\d{2})/);
   return match ? match[1] : '';
@@ -29,6 +43,7 @@ export default function SalesHistory() {
   const canViewAudit = hasPermission('audit.view');
   const canUpdateSales = hasPermission('sales.update');
   const canDeleteSales = hasPermission('sales.delete');
+  const canViewKpis = hasPermission('sales.kpis.view');
   const canSeeActions = canViewAudit || canUpdateSales || canDeleteSales;
 
   const branchId = activeBranchId || '';
@@ -50,6 +65,12 @@ export default function SalesHistory() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [filters, setFilters] = useState({ date: '', username: '', cardPayment: '' });
+  const [statsStartDate, setStatsStartDate] = useState(getMonthStartForInput());
+  const [statsEndDate, setStatsEndDate] = useState(getTodayForInput());
+  const [stats, setStats] = useState(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState('');
+  const [statsRefreshKey, setStatsRefreshKey] = useState(0);
 
   const loadSales = async (selectedBranchId = branchId, page = 0, append = false, activeFilters = filters) => {
     setError('');
@@ -119,6 +140,51 @@ export default function SalesHistory() {
       setLoading(false);
     }
   }, [branchId, isGlobalAdmin, filters]);
+
+  useEffect(() => {
+    let active = true;
+    if (!canViewKpis) {
+      setStats(null);
+      setStatsError('');
+      setStatsLoading(false);
+      return undefined;
+    }
+    if (!statsStartDate || !statsEndDate || statsEndDate < statsStartDate) {
+      setStats(null);
+      setStatsError('La fecha final debe ser igual o posterior a la fecha inicial.');
+      setStatsLoading(false);
+      return undefined;
+    }
+    if (isGlobalAdmin && !branchId) {
+      setStats(null);
+      setStatsError('');
+      setStatsLoading(false);
+      return undefined;
+    }
+
+    setStatsLoading(true);
+    setStatsError('');
+    getSalesStats({
+      startDate: statsStartDate,
+      endDate: statsEndDate,
+      branchId: isGlobalAdmin ? branchId : undefined
+    }).then((data) => {
+      if (active) setStats(data);
+    }).catch((requestError) => {
+      console.error('No se pudieron cargar los indicadores de ventas:', requestError);
+      if (active) {
+        setStats(null);
+        setStatsError(
+          requestError.response?.data?.message ||
+          'No se pudieron cargar los indicadores de ventas.'
+        );
+      }
+    }).finally(() => {
+      if (active) setStatsLoading(false);
+    });
+
+    return () => { active = false; };
+  }, [canViewKpis, statsStartDate, statsEndDate, branchId, isGlobalAdmin, statsRefreshKey]);
 
   const salesWithItemCount = sales.map((sale) => ({
     ...sale,
@@ -236,6 +302,7 @@ export default function SalesHistory() {
       }
 
       await loadSales();
+      setStatsRefreshKey((current) => current + 1);
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
@@ -265,6 +332,7 @@ export default function SalesHistory() {
       }
 
       await loadSales();
+      setStatsRefreshKey((current) => current + 1);
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
@@ -276,16 +344,12 @@ export default function SalesHistory() {
   };
 
   return (
-    <main className="mx-auto max-w-7xl p-4 md:p-8">
+    <div className="-mx-4 -mt-4 min-h-full w-auto max-w-none overflow-x-hidden bg-base-100 px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-8">
 
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-base-300 pb-4">
+      <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-primary">
-            Registro
-          </p>
-
-          <h1 className="mt-1 text-3xl font-semibold">
-            Ventas
+          <h1 className="text-xl font-bold sm:text-2xl">
+            REGISTRO DE VENTAS
           </h1>
 
           <p className="mt-1 text-sm text-base-content/65">
@@ -318,6 +382,178 @@ export default function SalesHistory() {
         </p>
       ) : (
         <>
+          {canViewKpis && (
+          <section className="mb-5" aria-label="Indicadores de ventas">
+            <div className="app-card mb-4 flex flex-wrap items-end gap-3 p-4">
+              <label className="form-control">
+                <span className="label-text mb-1 text-xs font-semibold uppercase tracking-wide text-base-content/65">Desde</span>
+                <input
+                  type="date"
+                  className="input input-bordered input-sm"
+                  value={statsStartDate}
+                  onChange={(event) => setStatsStartDate(event.target.value)}
+                  aria-label="Fecha inicio de indicadores"
+                />
+              </label>
+              <label className="form-control">
+                <span className="label-text mb-1 text-xs font-semibold uppercase tracking-wide text-base-content/65">Hasta</span>
+                <input
+                  type="date"
+                  className="input input-bordered input-sm"
+                  value={statsEndDate}
+                  onChange={(event) => setStatsEndDate(event.target.value)}
+                  aria-label="Fecha fin de indicadores"
+                />
+              </label>
+              {statsLoading && (
+                <span className="pb-2 text-xs text-base-content/60">Actualizando indicadores...</span>
+              )}
+            </div>
+
+            {statsError && (
+              <div className="alert alert-warning mb-4" role="status">
+                {statsError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <article className="app-kpi-card">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-wide text-base-content/55">Ventas del periodo seleccionado</p>
+                  <p className="mt-1.5 text-2xl font-bold tracking-tight">
+                    {statsLoading && !stats ? '...' : currency(stats?.totalSales)}
+                  </p>
+                  <p className="mt-1 text-xs text-base-content/55">
+                    Monto vendido del {statsStartDate} al {statsEndDate}
+                  </p>
+                </div>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 19V5" />
+                    <path d="M4 19h16" />
+                    <path d="m7 15 3-4 3 2 4-6" />
+                  </svg>
+                </span>
+              </article>
+
+              <article className="app-kpi-card">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-wide text-base-content/55">Última venta</p>
+                  <p className="mt-1.5 text-2xl font-bold tracking-tight">
+                    {stats?.lastSaleId ? `#${stats.lastSaleId}` : '—'}
+                  </p>
+                  <p className="mt-1 truncate text-xs text-base-content/55">
+                    {stats?.lastSaleAt ? dateTime(stats.lastSaleAt) : 'Sin ventas en el periodo'}
+                  </p>
+                </div>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
+                </span>
+              </article>
+
+              <article className="app-kpi-card">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-wide text-base-content/55">Monto de la última venta</p>
+                  <p className="mt-1.5 text-2xl font-bold tracking-tight">
+                    {stats?.lastSaleId ? currency(stats?.lastSaleAmount) : '—'}
+                  </p>
+                  <p className="mt-1 text-xs text-base-content/55">Total cobrado en la última venta</p>
+                </div>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 3v18" />
+                    <path d="M17 7.5c-1.2-1-2.8-1.5-5-1.5-2.8 0-4.5 1.2-4.5 3s1.7 2.7 5 3.3c3 .6 4.5 1.5 4.5 3.2 0 1.8-1.8 3-4.8 3-2.2 0-4-.5-5.2-1.5" />
+                  </svg>
+                </span>
+              </article>
+
+              <article className="app-kpi-card">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-wide text-base-content/55">Cantidad de ventas</p>
+                  <p className="mt-1.5 text-2xl font-bold tracking-tight">
+                    {numberFormat(stats?.salesCount)}
+                  </p>
+                  <p className="mt-1 text-xs text-base-content/55">Ventas registradas en el periodo</p>
+                </div>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-500/10 text-indigo-500">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M8 6h12" />
+                    <path d="M8 12h12" />
+                    <path d="M8 18h12" />
+                    <path d="M4 6h.01" />
+                    <path d="M4 12h.01" />
+                    <path d="M4 18h.01" />
+                  </svg>
+                </span>
+              </article>
+
+              <article className="app-kpi-card">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-wide text-base-content/55">Producto más vendido</p>
+                  <p className="mt-1.5 truncate text-2xl font-bold tracking-tight" title={stats?.topProduct || ''}>
+                    {stats?.topProduct || '—'}
+                  </p>
+                  <p className="mt-1 text-xs text-base-content/55">
+                    {stats?.topProduct
+                      ? `${numberFormat(stats.topProductQuantity)} unidades vendidas`
+                      : 'Sin productos vendidos en el periodo'}
+                  </p>
+                </div>
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sky-500/10 text-sky-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
+                    <path d="m4.5 7.8 7.5 4.2 7.5-4.2" />
+                    <path d="M12 12v9" />
+                  </svg>
+                </span>
+              </article>
+
+              <article className="app-kpi-card">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-wide text-base-content/55">Sabor de helado más vendido</p>
+                  <p className="mt-1.5 truncate text-2xl font-bold tracking-tight" title={stats?.topFlavor || ''}>
+                    {stats?.topFlavor || '—'}
+                  </p>
+                  <p className="mt-1 text-xs text-base-content/55">
+                    {stats?.topFlavor
+                      ? `${numberFormat(stats.topFlavorBalls)} bolas vendidas`
+                      : 'Sin sabores vendidos en el periodo'}
+                  </p>
+                </div>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-pink-500/10 text-pink-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 3a4 4 0 0 0-4 4c-2 .5-3 1.8-3 3.5A3.5 3.5 0 0 0 8.5 14h7a3.5 3.5 0 0 0 3.5-3.5c0-1.7-1-3-3-3.5a4 4 0 0 0-4-4Z" />
+                    <path d="M8 14 12 21l4-7" />
+                  </svg>
+                </span>
+              </article>
+
+              <article className="app-kpi-card">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold tracking-wide text-base-content/55">Sabor de helado menos vendido</p>
+                  <p className="mt-1.5 truncate text-2xl font-bold tracking-tight" title={stats?.leastFlavor || ''}>
+                    {stats?.leastFlavor || '—'}
+                  </p>
+                  <p className="mt-1 text-xs text-base-content/55">
+                    {stats?.leastFlavor
+                      ? `${numberFormat(stats.leastFlavorBalls)} bolas vendidas`
+                      : 'Sin sabores vendidos en el periodo'}
+                  </p>
+                </div>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 21a4 4 0 0 0 4-4c2-.5 3-1.8 3-3.5A3.5 3.5 0 0 0 15.5 10h-7A3.5 3.5 0 0 0 5 13.5c0 1.7 1 3 3 3.5a4 4 0 0 0 4 4Z" />
+                    <path d="M8 10 12 3l4 7" />
+                  </svg>
+                </span>
+              </article>
+            </div>
+          </section>
+          )}
+
           <PaginatedTable
             data={salesWithItemCount}
             filasPorPagina={DISPLAY_PAGE_SIZE}
@@ -776,6 +1012,6 @@ export default function SalesHistory() {
         </dialog>
       )}
 
-    </main>
+    </div>
   );
 }

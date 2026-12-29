@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Card from '../component/ui/Card';
 import Button from '../component/ui/Button';
 import Input from '../component/ui/Input';
@@ -12,6 +12,16 @@ import { API_URL } from '../config/api';
 import { showAlert } from "../component/DialogHost";
 import { useBranding } from '../context/BrandingContext';
 import { drawReportFooter, drawReportHeader } from '../utils/pdfReport';
+import PaginatedTable from '../component/PaginatedTable';
+import { matchesDate, matchesNumber, matchesOption, matchesText } from '../utils/tableFilters';
+import { EXPENSE_CLASSIFICATIONS, expenseClassificationLabel } from '../utils/expenseClassifications';
+
+const currency = (value) => `$${Number(value || 0).toFixed(2)}`;
+const formatDateTime = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('es-SV');
+};
 
 export default function BalanceReport() {
   const { branding } = useBranding();
@@ -34,6 +44,9 @@ export default function BalanceReport() {
   const [includeFixedExpenses, setIncludeFixedExpenses] = useState(true);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('sales');
+  const [salesFilters, setSalesFilters] = useState({ date: '', username: '', cardPayment: '' });
+  const [expenseFilters, setExpenseFilters] = useState({ descripcion: '', amount: '', typeExpense: '', classification: '' });
 
   const fetchReport = async () => {
     if (!startDate || !endDate) {
@@ -55,7 +68,14 @@ export default function BalanceReport() {
           includeFixedExpenses
         }
       });
-      setReport({ ...response.data, includeFixedExpenses });
+      setReport({
+        ...response.data,
+        sales: response.data.sales || [],
+        expenses: response.data.expenses || [],
+        includeFixedExpenses
+      });
+      setSalesFilters({ date: '', username: '', cardPayment: '' });
+      setExpenseFilters({ descripcion: '', amount: '', typeExpense: '', classification: '' });
     } catch (error) {
       console.error("Error al obtener el reporte:", error.response?.data || error.message);
       showAlert({
@@ -143,6 +163,32 @@ export default function BalanceReport() {
 
 
   const COLORS = ["#00C49F", "#FF8042"];
+
+  const salesRows = useMemo(() => (report?.sales || []).map((sale) => ({
+    ...sale,
+    itemCount: Number(sale.itemCount || 0),
+    cardPayment: Boolean(sale.cardPayment)
+  })), [report]);
+
+  const expenseRows = useMemo(() => report?.expenses || [], [report]);
+
+  const filteredSales = useMemo(() => salesRows.filter((sale) =>
+    matchesDate(sale.createdAt, salesFilters.date)
+    && matchesText(sale.username, salesFilters.username)
+    && (salesFilters.cardPayment === ''
+      || String(Boolean(sale.cardPayment)) === salesFilters.cardPayment)
+  ), [salesRows, salesFilters]);
+
+  const expenseTypeOptions = useMemo(() => Array.from(new Set(
+    expenseRows.map((expense) => expense.typeExpense).filter(Boolean)
+  )).sort((a, b) => String(a).localeCompare(String(b), 'es', { sensitivity: 'base' })), [expenseRows]);
+
+  const filteredExpenses = useMemo(() => expenseRows.filter((expense) =>
+    matchesText(expense.descripcion, expenseFilters.descripcion)
+    && matchesNumber(expense.amount, expenseFilters.amount)
+    && matchesOption(expense.typeExpense, expenseFilters.typeExpense)
+    && matchesOption(expense.classification, expenseFilters.classification)
+  ), [expenseRows, expenseFilters]);
 
   return (
     <div className="p-6 space-y-6">
@@ -284,6 +330,198 @@ export default function BalanceReport() {
   </Card>
 
           </div>
+
+          {/* Detalle del periodo */}
+          <Card className="p-4 shadow-md">
+            <div className="mb-4">
+              <h2 className="text-lg font-semibold text-gray-700">Detalle del periodo</h2>
+              <p className="mt-1 text-sm text-gray-500">
+                Ventas y gastos registrados entre {startDate} y {endDate}.
+              </p>
+            </div>
+
+            <div role="tablist" className="tabs tabs-bordered mb-4 flex-wrap" aria-label="Detalle del balance">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'sales'}
+                className={`tab ${activeTab === 'sales' ? 'tab-active' : ''}`}
+                onClick={() => setActiveTab('sales')}
+              >
+                <span>Ventas</span>
+                <span aria-hidden="true" className="badge badge-sm ml-2">{salesRows.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'expenses'}
+                className={`tab ${activeTab === 'expenses' ? 'tab-active' : ''}`}
+                onClick={() => setActiveTab('expenses')}
+              >
+                <span>Gastos</span>
+                <span aria-hidden="true" className="badge badge-sm ml-2">{expenseRows.length}</span>
+              </button>
+            </div>
+
+            {activeTab === 'sales' ? (
+              <div role="tabpanel" aria-label="Ventas">
+                <PaginatedTable
+                  containerClassName="w-full min-w-0 max-w-none p-0"
+                  tableClassName="table table-zebra w-full min-w-[980px] border text-sm"
+                  columns={['VENTA', 'FECHA', 'USUARIO', 'ARTÍCULOS', 'TOTAL', 'PAGÓ', 'VUELTO', 'MÉTODO']}
+                  data={filteredSales}
+                  filterTitle="Filtrar ventas"
+                  filterFields={[
+                    { key: 'date', label: 'Fecha', type: 'date' },
+                    { key: 'username', label: 'Usuario', type: 'text', placeholder: 'Buscar usuario...' },
+                    {
+                      key: 'cardPayment',
+                      label: 'Método de pago',
+                      type: 'select',
+                      allLabel: 'Todos',
+                      options: [
+                        { value: 'true', label: 'Tarjeta' },
+                        { value: 'false', label: 'Efectivo' }
+                      ]
+                    }
+                  ]}
+                  filterValues={salesFilters}
+                  onFilterApply={(nextFilters) => setSalesFilters({
+                    date: nextFilters.date || '',
+                    username: (nextFilters.username || '').trim(),
+                    cardPayment: nextFilters.cardPayment || ''
+                  })}
+                  onFilterClear={() => setSalesFilters({ date: '', username: '', cardPayment: '' })}
+                  filasPorPagina={10}
+                  defaultSort={{ key: 'createdAt', direction: 'desc' }}
+                  sortConfig={[
+                    { label: 'VENTA', key: 'id', type: 'number' },
+                    { label: 'FECHA', key: 'createdAt', type: 'date' },
+                    { label: 'USUARIO', key: 'username', type: 'string' },
+                    { label: 'ARTÍCULOS', key: 'itemCount', type: 'number' },
+                    { label: 'TOTAL', key: 'totalAmount', type: 'number' },
+                    { label: 'PAGÓ', key: 'paymentAmount', type: 'number' },
+                    { label: 'VUELTO', key: 'changeAmount', type: 'number' },
+                    { label: 'MÉTODO', key: 'cardPayment', type: 'string' }
+                  ]}
+                  emptyMessage="No hay ventas en el periodo seleccionado."
+                  renderRow={(sale) => (
+                    <tr key={sale.id} className="hover:bg-base-300">
+                      <td className="text-center font-semibold">#{sale.id}</td>
+                      <td className="whitespace-nowrap text-center">{formatDateTime(sale.createdAt)}</td>
+                      <td className="text-center">{sale.username || '—'}</td>
+                      <td className="text-center">{sale.itemCount}</td>
+                      <td className="text-center">{currency(sale.totalAmount)}</td>
+                      <td className="text-center">{currency(sale.paymentAmount)}</td>
+                      <td className="text-center font-medium text-success">{currency(sale.changeAmount)}</td>
+                      <td className="text-center">
+                        <span className={`badge badge-sm ${sale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
+                          {sale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                        </span>
+                      </td>
+                    </tr>
+                  )}
+                  mobileRender={(sale) => (
+                    <article key={sale.id} className="min-w-0 rounded-md border border-base-300 bg-base-100 p-4 shadow-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h2 className="font-semibold">Venta #{sale.id}</h2>
+                          <p className="mt-1 text-xs text-base-content/65">{formatDateTime(sale.createdAt)}</p>
+                          <p className="mt-1 truncate text-sm">{sale.username || '—'}</p>
+                        </div>
+                        <p className="shrink-0 text-lg font-semibold">{currency(sale.totalAmount)}</p>
+                      </div>
+                      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                        <div><dt className="text-xs text-base-content/60">Artículos</dt><dd>{sale.itemCount}</dd></div>
+                        <div><dt className="text-xs text-base-content/60">Pagó</dt><dd>{currency(sale.paymentAmount)}</dd></div>
+                        <div><dt className="text-xs text-base-content/60">Vuelto</dt><dd className="text-success">{currency(sale.changeAmount)}</dd></div>
+                        <div>
+                          <dt className="text-xs text-base-content/60">Método</dt>
+                          <dd>
+                            <span className={`badge badge-sm ${sale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
+                              {sale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                            </span>
+                          </dd>
+                        </div>
+                      </dl>
+                    </article>
+                  )}
+                />
+              </div>
+            ) : (
+              <div role="tabpanel" aria-label="Gastos">
+                <PaginatedTable
+                  containerClassName="w-full min-w-0 max-w-none p-0"
+                  tableClassName="table table-zebra w-full min-w-[900px] border text-sm"
+                  columns={['ID', 'GASTO', 'MONTO', 'TIPO', 'CLASIFICACIÓN', 'FECHA DEL GASTO', 'SUCURSAL']}
+                  data={filteredExpenses}
+                  filterTitle="Filtrar gastos"
+                  filterFields={[
+                    { key: 'descripcion', label: 'Gasto', type: 'text', placeholder: 'Buscar descripción...' },
+                    { key: 'amount', label: 'Monto', type: 'number', step: '0.01', placeholder: 'Ej. 15.25' },
+                    { key: 'typeExpense', label: 'Tipo', type: 'select', options: expenseTypeOptions, allLabel: 'Todos los tipos' },
+                    { key: 'classification', label: 'Clasificación', type: 'select', options: EXPENSE_CLASSIFICATIONS, allLabel: 'Todas las clasificaciones' }
+                  ]}
+                  filterValues={expenseFilters}
+                  onFilterApply={(nextFilters) => setExpenseFilters({
+                    descripcion: nextFilters.descripcion || '',
+                    amount: nextFilters.amount || '',
+                    typeExpense: nextFilters.typeExpense || '',
+                    classification: nextFilters.classification || ''
+                  })}
+                  onFilterClear={() => setExpenseFilters({ descripcion: '', amount: '', typeExpense: '', classification: '' })}
+                  filasPorPagina={10}
+                  defaultSort={{ key: 'createdAt', direction: 'desc' }}
+                  sortConfig={[
+                    { label: 'ID', key: 'id', type: 'number' },
+                    { label: 'GASTO', key: 'descripcion', type: 'string' },
+                    { label: 'MONTO', key: 'amount', type: 'number' },
+                    { label: 'TIPO', key: 'typeExpense', type: 'string' },
+                    { label: 'CLASIFICACIÓN', key: 'classification', type: 'string' },
+                    { label: 'FECHA DEL GASTO', key: 'expenseDate', type: 'date' },
+                    { label: 'SUCURSAL', key: 'branchName', type: 'string' }
+                  ]}
+                  emptyMessage="No hay gastos en el periodo seleccionado."
+                  renderRow={(expense) => (
+                    <tr key={expense.id} className="hover:bg-base-300">
+                      <td className="text-center">{expense.id}</td>
+                      <td className="text-center">{expense.descripcion}</td>
+                      <td className="text-center">{currency(expense.amount)}</td>
+                      <td className="text-center">{expense.typeExpense || '—'}</td>
+                      <td className="text-center">{expenseClassificationLabel(expense.classification)}</td>
+                      <td className="text-center">{expense.expenseDate || '—'}</td>
+                      <td className="text-center">{expense.branchName || 'Sin sucursal'}</td>
+                    </tr>
+                  )}
+                  mobileRender={(expense) => (
+                    <article key={expense.id} className="min-w-0 rounded-md border border-base-300 bg-base-100 p-4 shadow-sm">
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h2 className="break-words font-semibold">{expense.descripcion}</h2>
+                          <p className="mt-1 text-xs text-base-content/65">{expense.typeExpense || '—'}</p>
+                        </div>
+                        <p className="shrink-0 text-lg font-semibold">{currency(expense.amount)}</p>
+                      </div>
+                      <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 text-sm">
+                        <div className="min-w-0">
+                          <dt className="text-xs text-base-content/60">Clasificación</dt>
+                          <dd className="break-words">{expenseClassificationLabel(expense.classification)}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-xs text-base-content/60">Fecha del gasto</dt>
+                          <dd className="break-words">{expense.expenseDate || '—'}</dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-xs text-base-content/60">Sucursal</dt>
+                          <dd className="break-words">{expense.branchName || 'Sin sucursal'}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  )}
+                />
+              </div>
+            )}
+          </Card>
         </div>
         
       )}

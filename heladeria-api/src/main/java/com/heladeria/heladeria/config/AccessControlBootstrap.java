@@ -71,8 +71,8 @@ public class AccessControlBootstrap {
                 "screen.sales.create", "screen.sales.history", "screen.expenses",
                 "screen.cylinders", "screen.products", "screen.cylinder-inventory",
                 "screen.product-inventory", "screen.users",
-                "sales.create", "sales.history.view", "sales.inventory.view",
-                "expenses.view", "expenses.create", "expenses.update", "expenses.delete", "expenses.date.manage",
+                "sales.create", "sales.history.view", "sales.inventory.view", "sales.kpis.view",
+                "expenses.view", "expenses.create", "expenses.update", "expenses.delete", "expenses.date.manage", "expenses.kpis.view",
                 "cylinders.view", "cylinders.create", "cylinders.update", "cylinders.delete",
                 "products.view", "products.create", "products.update", "products.delete",
                 "cylinder-inventory.view", "cylinder-inventory.create",
@@ -111,6 +111,37 @@ public class AccessControlBootstrap {
                 "EMPLOYEE_INVENTORY", "Empleado con consulta de inventario",
                 "Empleado con acceso de solo lectura al inventario de su sucursal",
                 false, employeeInventoryCodes, permissionsByCode);
+
+        Set<String> kpiCodes = Set.of("expenses.kpis.view", "sales.kpis.view");
+        ensureRolePermissions(roleRepository, "ADMIN_BRANCH", kpiCodes, permissionsByCode);
+        ensureRolePermissions(roleRepository, "ADMIN", kpiCodes, permissionsByCode);
+    }
+
+    private void ensureRolePermissions(
+            AccessRoleRepository roleRepository,
+            String roleCode,
+            Set<String> permissionCodes,
+            Map<String, Permission> permissionsByCode) {
+        roleRepository.findByCodeIgnoreCase(roleCode).ifPresent(role -> {
+            Set<Permission> permissions = role.getPermissions() == null
+                    ? new HashSet<>()
+                    : new HashSet<>(role.getPermissions());
+            Set<String> currentCodes = permissions.stream()
+                    .map(Permission::getCode)
+                    .collect(Collectors.toSet());
+            boolean changed = false;
+            for (String permissionCode : permissionCodes) {
+                Permission permission = permissionsByCode.get(permissionCode);
+                if (permission != null && !currentCodes.contains(permissionCode)) {
+                    permissions.add(permission);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                role.setPermissions(permissions);
+                roleRepository.save(role);
+            }
+        });
     }
 
     private void createSystemRoleIfMissing(

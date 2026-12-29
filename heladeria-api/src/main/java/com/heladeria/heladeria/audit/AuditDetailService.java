@@ -18,6 +18,7 @@ import com.heladeria.heladeria.model.Cylinder;
 import com.heladeria.heladeria.model.CylinderInventory;
 import com.heladeria.heladeria.model.CylinderType;
 import com.heladeria.heladeria.model.Expense;
+import com.heladeria.heladeria.model.ExpenseClassification;
 import com.heladeria.heladeria.model.Product;
 import com.heladeria.heladeria.model.ProductCategory;
 import com.heladeria.heladeria.model.ProductExtra;
@@ -474,6 +475,9 @@ public class AuditDetailService {
         snapshot.add("descripcion", "Descripción", value.getDescripcion());
         snapshot.add("monto", "Monto", value.getAmount(), money(value.getAmount()));
         snapshot.add("tipo", "Tipo", value.getTypeExpense(), enumDisplay(value.getTypeExpense()));
+        snapshot.add("clasificacion", "Clasificación",
+                value.getClassification() == null ? null : value.getClassification().name(),
+                enumDisplay(value.getClassification()));
         snapshot.add("fecha", "Fecha del gasto",
                 value.getExpenseDate() == null ? null : value.getExpenseDate().toString(),
                 value.getExpenseDate() == null ? "—" : DATE_FORMAT.format(value.getExpenseDate()));
@@ -1156,6 +1160,9 @@ public class AuditDetailService {
                 case GASTO_FIJO -> "Gasto fijo";
                 case GASTO_VARIABLE -> "Gasto variable";
             };
+        }
+        if (value instanceof ExpenseClassification classification) {
+            return classification.getLabel();
         }
         if (value instanceof PurchaseOrderType type) {
             return switch (type) {

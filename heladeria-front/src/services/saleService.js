@@ -44,3 +44,14 @@ export const getSalesHistory = async (branchId, page = 0, size = 50, filters = {
 
 export const deleteSale = async (saleId) =>
   axios.delete(`${API_ENDPOINT}/${saleId}`);
+
+export const getSalesStats = async ({ startDate, endDate, branchId } = {}) => {
+  const response = await axios.get(`${API_ENDPOINT}/stats`, {
+    params: {
+      startDate,
+      endDate,
+      ...(branchId ? { branchId } : {})
+    }
+  });
+  return response.data;
+};

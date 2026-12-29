@@ -58,6 +58,61 @@ public interface SaleRepository extends JpaRepository<Sale,Long> {
             LocalDateTime end
     );
 
+        @Query("""
+                SELECT COALESCE(SUM(s.totalAmount), 0)
+                FROM Sale s
+                WHERE s.createdAt >= :startDate AND s.createdAt < :endDate
+                  AND (:branchId IS NULL OR s.branch.id = :branchId)
+                  AND (:userId IS NULL OR s.user.idUser = :userId)
+                """)
+        java.math.BigDecimal totalAmountForScope(
+                @Param("startDate") LocalDateTime startDate,
+                @Param("endDate") LocalDateTime endDate,
+                @Param("branchId") Long branchId,
+                @Param("userId") Long userId
+        );
+
+        @Query("""
+                SELECT COUNT(s)
+                FROM Sale s
+                WHERE s.createdAt >= :startDate AND s.createdAt < :endDate
+                  AND (:branchId IS NULL OR s.branch.id = :branchId)
+                  AND (:userId IS NULL OR s.user.idUser = :userId)
+                """)
+        long countSalesForScope(
+                @Param("startDate") LocalDateTime startDate,
+                @Param("endDate") LocalDateTime endDate,
+                @Param("branchId") Long branchId,
+                @Param("userId") Long userId
+        );
+
+        @Query("""
+                SELECT s FROM Sale s
+                WHERE s.createdAt >= :startDate AND s.createdAt < :endDate
+                  AND (:branchId IS NULL OR s.branch.id = :branchId)
+                  AND (:userId IS NULL OR s.user.idUser = :userId)
+                ORDER BY s.createdAt DESC, s.id DESC
+                """)
+        List<Sale> findLatestSalesForScope(
+                @Param("startDate") LocalDateTime startDate,
+                @Param("endDate") LocalDateTime endDate,
+                @Param("branchId") Long branchId,
+                @Param("userId") Long userId,
+                Pageable pageable
+        );
+
+        @Query("""
+                SELECT s FROM Sale s
+                WHERE s.createdAt BETWEEN :startDate AND :endDate
+                  AND (:branchId IS NULL OR s.branch.id = :branchId)
+                ORDER BY s.createdAt DESC, s.id DESC
+                """)
+        List<Sale> findSalesForBalance(
+                @Param("startDate") LocalDateTime startDate,
+                @Param("endDate") LocalDateTime endDate,
+                @Param("branchId") Long branchId
+        );
+
         @Query(value = """
                 SELECT DATE(s.created_at) AS sale_date,
                              COALESCE(SUM(s.total_amount), 0) AS sales_total,
