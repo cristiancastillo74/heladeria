@@ -18,6 +18,19 @@ const readStoredUser = () => {
   }
 };
 
+const getTokenExpiration = (token) => {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
+    const decoded = JSON.parse(atob(padded));
+    return decoded?.exp ? decoded.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+};
+
 export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(() => {
     const storedToken = localStorage.getItem(TOKEN_KEY);
@@ -53,6 +66,45 @@ export const AuthProvider = ({ children }) => {
     || null;
   const isAuthenticated = Boolean(token && currentUser);
 
+  const logout = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    delete axios.defaults.headers.common.Authorization;
+    setToken(null);
+    setCurrentUser(null);
+    setStoredActiveBranchId('');
+    setAvailableBranches([]);
+    localStorage.removeItem(BRANCH_KEY);
+  }, []);
+
+  useEffect(() => {
+    const interceptorId = axios.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        const requestUrl = error.config?.url || '';
+        const isLoginRequest = requestUrl.includes('/api/auth/login');
+        if (error.response?.status === 401 && !isLoginRequest) {
+          logout();
+        }
+        return Promise.reject(error);
+      }
+    );
+    return () => axios.interceptors.response.eject(interceptorId);
+  }, [logout]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    const expiresAt = getTokenExpiration(token);
+    if (!expiresAt) return undefined;
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) {
+      logout();
+      return undefined;
+    }
+    const timerId = setTimeout(logout, Math.min(remaining, 2147483647));
+    return () => clearTimeout(timerId);
+  }, [token, logout]);
+
   const refreshCurrentUser = useCallback(async () => {
     const response = await axios.get(`${AUTH_URL}/me`);
     const user = response.data;
@@ -72,13 +124,7 @@ export const AuthProvider = ({ children }) => {
       .catch((error) => {
         if (!active) return;
         if (error.response?.status === 401) {
-          localStorage.removeItem(TOKEN_KEY);
-          localStorage.removeItem(USER_KEY);
-          localStorage.removeItem(BRANCH_KEY);
-          delete axios.defaults.headers.common.Authorization;
-          setToken(null);
-          setCurrentUser(null);
-          setStoredActiveBranchId('');
+          logout();
         }
       })
       .finally(() => {
@@ -87,7 +133,7 @@ export const AuthProvider = ({ children }) => {
     return () => { active = false; };
     // Solo se refresca al cambiar el token para evitar peticiones repetidas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, refreshCurrentUser]);
+  }, [token, refreshCurrentUser, logout]);
 
   useEffect(() => {
     let active = true;
@@ -129,17 +175,6 @@ export const AuthProvider = ({ children }) => {
     axios.defaults.headers.common.Authorization = `Bearer ${newToken}`;
     setToken(newToken);
     setCurrentUser(user);
-  };
-
-  const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    delete axios.defaults.headers.common.Authorization;
-    setToken(null);
-    setCurrentUser(null);
-    setStoredActiveBranchId('');
-    setAvailableBranches([]);
-    localStorage.removeItem(BRANCH_KEY);
   };
 
   return (

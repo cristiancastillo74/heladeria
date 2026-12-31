@@ -168,8 +168,8 @@ export default function ProductExtrasSettings() {
   };
 
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <section>
+    <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <section className="min-w-0">
         <h2 className="mb-3 text-lg font-semibold">Productos extras</h2>
         <p className="mb-4 text-sm text-base-content/65">
           Define qué productos adicionales se descuentan automáticamente al registrar la venta de cada helado.
@@ -204,21 +204,21 @@ export default function ProductExtrasSettings() {
             filasPorPagina={10}
             emptyMessage="No hay productos extras configurados."
             containerClassName="w-full min-w-0 max-w-none p-0"
-            tableClassName="table table-zebra w-full min-w-[640px] border text-sm"
+            tableClassName="table table-zebra w-full min-w-[520px] text-sm"
             renderRow={(item) => (
               <tr key={item.id} className="hover:bg-base-300">
-                <td className="text-center">{item.id}</td>
-                <td className="text-center">
+                <td className="whitespace-nowrap text-center">{item.id}</td>
+                <td className="break-words text-center">
                   <span className="block font-medium">{item.iceCreamName}</span>
                   <span className="block text-xs text-base-content/60">{item.iceCreamCode}</span>
                 </td>
-                <td className="text-center">
+                <td className="break-words text-center">
                   <span className="block font-medium">{item.extraName}</span>
                   <span className="block text-xs text-base-content/60">{item.extraCode}</span>
                 </td>
-                <td className="text-center">{item.quantity}</td>
+                <td className="whitespace-nowrap text-center">{item.quantity}</td>
                 <td>
-                  <div className="flex flex-col justify-center gap-2 sm:flex-row">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
                     {canUpdate && (
                       <button
                         type="button"
@@ -246,18 +246,18 @@ export default function ProductExtrasSettings() {
               </tr>
             )}
             mobileRender={(item) => (
-              <article key={item.id} className="min-w-0 rounded-md border border-base-300 bg-base-100 p-4 shadow-sm">
-                <div className="flex min-w-0 items-start justify-between gap-3">
+              <article key={item.id} className="min-w-0 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="break-words font-semibold">{item.iceCreamName}</h3>
                     <p className="mt-1 text-xs text-base-content/65">
                       {item.iceCreamCode} · ID #{item.id}
                     </p>
                   </div>
-                  <p className="shrink-0 text-sm font-medium">Cantidad: {item.quantity}</p>
+                  <span className="badge badge-ghost badge-sm shrink-0 whitespace-nowrap">Cantidad: {item.quantity}</span>
                 </div>
 
-                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                   <div className="min-w-0">
                     <dt className="text-xs text-base-content/60">Producto extra</dt>
                     <dd className="break-words">{item.extraName}</dd>
@@ -268,7 +268,7 @@ export default function ProductExtrasSettings() {
                   </div>
                 </dl>
 
-                <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-base-300 pt-2">
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-base-300 pt-3">
                   <AuditLogButton
                     targetType={auditType}
                     targetId={item.id}
@@ -303,7 +303,7 @@ export default function ProductExtrasSettings() {
         )}
       </section>
 
-      {(editingId ? canUpdate : canCreate) && <form className="h-fit border-l border-base-300 pl-0 lg:pl-6" onSubmit={saveEntry}>
+      {(editingId ? canUpdate : canCreate) && <form className="h-fit min-w-0 border-t border-base-300 pt-6 xl:border-l xl:border-t-0 xl:pl-6 xl:pt-0" onSubmit={saveEntry}>
         <h2 className="text-lg font-semibold">
           {editingId ? 'Editar producto extra' : 'Agregar producto extra'}
         </h2>
@@ -311,7 +311,7 @@ export default function ProductExtrasSettings() {
         <label className="form-control mt-4">
           <span className="label-text mb-1">Helado</span>
           <select
-            className="select select-bordered"
+            className="select select-bordered w-full"
             required
             value={entry.iceCreamProductId}
             onChange={(event) => setEntry({ ...entry, iceCreamProductId: event.target.value })}
@@ -328,7 +328,7 @@ export default function ProductExtrasSettings() {
         <label className="form-control mt-3">
           <span className="label-text mb-1">Producto extra</span>
           <select
-            className="select select-bordered"
+            className="select select-bordered w-full"
             required
             value={entry.extraProductId}
             onChange={(event) => setEntry({ ...entry, extraProductId: event.target.value })}
@@ -345,7 +345,7 @@ export default function ProductExtrasSettings() {
         <label className="form-control mt-3">
           <span className="label-text mb-1">Cantidad por unidad vendida</span>
           <input
-            className="input input-bordered"
+            className="input input-bordered w-full"
             type="number"
             min="1"
             step="1"

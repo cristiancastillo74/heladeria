@@ -47,6 +47,30 @@
     @apply rounded-xl border border-base-300 bg-base-100 shadow-sm;
   }
 
+  .tabs-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
+  }
+
+  .tabs-scroll::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  .tabs-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .tabs-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: rgba(100, 116, 139, 0.4);
+  }
+
+  .tabs-scroll:hover::-webkit-scrollbar-thumb {
+    background-color: rgba(100, 116, 139, 0.65);
+  }
+
   .app-kpi-card {
     @apply flex items-center justify-between gap-4 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm transition-shadow hover:shadow-md;
   }

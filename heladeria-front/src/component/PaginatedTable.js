@@ -247,7 +247,7 @@ const PaginatedTable = ({
       </table>
       </div>
 
-      {showPagination && <div className="mt-6 flex justify-center items-center space-x-4">
+      {showPagination && <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <button
           className="btn btn-sm"
           onClick={() => cambiarPagina(activePage - 1)}
@@ -256,7 +256,7 @@ const PaginatedTable = ({
           « Anterior
         </button>
 
-        <span className="text-sm">
+        <span className="whitespace-nowrap text-sm">
           Página <strong>{totalPaginas === 0 ? 0 : activePage + 1}</strong> de{' '}
           <strong>{totalPaginas}</strong>
         </span>
