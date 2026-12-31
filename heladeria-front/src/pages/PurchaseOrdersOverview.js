@@ -1,16 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { PdfIcon } from '../assets/icons';
 import PdfExportDialog from '../component/PdfExportDialog';
+import { showAlert } from '../component/DialogHost';
 import { API_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
 import { drawPdfSections, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 import { formatQuantity, formatUnitOfMeasure } from '../utils/reportFormatters';
 import {
-  buildOrderReportSections,
   groupOrderReportSections,
   splitOrderItem
 } from '../utils/orderReportSections';
@@ -33,6 +33,11 @@ const DEFAULT_PDF_COLUMNS = PDF_COLUMNS.map((column) => column.key);
 const VAT_RATE = 0.13;
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : '—';
+const formatStock = (value, orderType) => (
+  orderType === 'ICE_CREAM'
+    ? Number(value || 0).toFixed(2)
+    : String(Math.round(Number(value || 0)))
+);
 const typeLabels = { PRODUCT: 'Productos', ICE_CREAM: 'Helados' };
 const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 const orderKey = (order) => `${order.type}-${order.id}`;
@@ -62,33 +67,40 @@ const linkedOrderLabel = (order) => {
 };
 
 export default function PurchaseOrdersOverview() {
-  const { activeBranchId, activeBranch } = useAuth();
+  const { activeBranchId, activeBranch, hasPermission } = useAuth();
   const { branding } = useBranding();
   const [orders, setOrders] = useState([]);
   const [typeFilter, setTypeFilter] = useState('ALL');
-  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [selectedPairKey, setSelectedPairKey] = useState(null);
   const [selectedOrderKeys, setSelectedOrderKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [inventoryBusyKey, setInventoryBusyKey] = useState('');
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [pdfRequest, setPdfRequest] = useState(null);
   const [pdfColumns, setPdfColumns] = useState(DEFAULT_PDF_COLUMNS);
   const [pdfIncludeFooter, setPdfIncludeFooter] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
 
+  const loadOrders = useCallback(async () => {
+    const [productOrders, iceCreamOrders] = await Promise.all([
+      axios.get(`${API_URL}/api/purchase-orders/PRODUCT`),
+      axios.get(`${API_URL}/api/purchase-orders/ICE_CREAM`)
+    ]);
+    const nextOrders = [
+      ...productOrders.data.map((order) => ({ ...order, type: 'PRODUCT' })),
+      ...iceCreamOrders.data.map((order) => ({ ...order, type: 'ICE_CREAM' }))
+    ].sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt));
+    setOrders(nextOrders);
+    return nextOrders;
+  }, []);
+
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       setError('');
       try {
-        const [productOrders, iceCreamOrders] = await Promise.all([
-          axios.get(`${API_URL}/api/purchase-orders/PRODUCT`),
-          axios.get(`${API_URL}/api/purchase-orders/ICE_CREAM`)
-        ]);
-        setOrders([
-          ...productOrders.data.map((order) => ({ ...order, type: 'PRODUCT' })),
-          ...iceCreamOrders.data.map((order) => ({ ...order, type: 'ICE_CREAM' }))
-        ].sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt)));
+        await loadOrders();
       } catch (requestError) {
         setError(requestError.response?.data?.message || 'No se pudieron cargar los pedidos guardados.');
       } finally {
@@ -96,20 +108,16 @@ export default function PurchaseOrdersOverview() {
       }
     };
     load();
-  }, []);
+  }, [loadOrders]);
 
   useEffect(() => {
     setSelectedOrderKeys([]);
+    setSelectedPairKey(null);
   }, [activeBranchId]);
 
   const branchOrders = useMemo(() => orders.filter((order) =>
     !activeBranchId || String(order.branchId) === String(activeBranchId)
   ), [orders, activeBranchId]);
-
-  const filteredOrders = useMemo(() => branchOrders.filter((order) => {
-    const matchesType = typeFilter === 'ALL' || order.type === typeFilter;
-    return matchesType;
-  }), [branchOrders, typeFilter]);
 
   const linkedPairs = useMemo(() => {
     const seen = new Set();
@@ -130,6 +138,20 @@ export default function PurchaseOrdersOverview() {
     return pairs;
   }, [branchOrders]);
 
+  const filteredPairs = useMemo(() => linkedPairs.filter((pair) =>
+    typeFilter === 'ALL' || pair.orders.some((order) => order.type === typeFilter)
+  ), [linkedPairs, typeFilter]);
+
+  const filteredOrders = useMemo(
+    () => filteredPairs.flatMap((pair) => pair.orders),
+    [filteredPairs]
+  );
+
+  const selectedPair = useMemo(
+    () => linkedPairs.find((pair) => pair.key === selectedPairKey) || null,
+    [linkedPairs, selectedPairKey]
+  );
+
   const pricedOrdersTotals = filteredOrders.reduce((totals, order) => {
     const orderTotals = getOrderTotals(order);
     if (!orderTotals) return totals;
@@ -140,12 +162,6 @@ export default function PurchaseOrdersOverview() {
     };
   }, { subtotal: 0, vat: 0, total: 0 });
 
-  const selectedOrderSections = useMemo(() => (
-    selectedOrder
-      ? buildOrderReportSections(selectedOrder.items, selectedOrder.type)
-      : []
-  ), [selectedOrder]);
-
   const selectedOrders = branchOrders.filter((order) =>
     selectedOrderKeys.includes(orderKey(order))
   );
@@ -154,16 +170,11 @@ export default function PurchaseOrdersOverview() {
   const combinedVat = combinedTotals?.vat || 0;
   const combinedTotal = combinedTotals?.total || 0;
 
-  const toggleOrderSelection = (order) => {
-    const keysToToggle = [orderKey(order)];
-    if (order.linkedOrderId) {
-      const counterpart = branchOrders.find((candidate) =>
-        candidate.id === order.linkedOrderId && candidate.type === order.linkedOrderType
-      );
-      if (counterpart && counterpart.includePrices) keysToToggle.push(orderKey(counterpart));
-    }
+  const togglePairSelection = (pair) => {
+    const keysToToggle = pair.orders.map(orderKey);
+    const allSelected = keysToToggle.every((key) => selectedOrderKeys.includes(key));
     setSelectedOrderKeys((current) => {
-      if (current.includes(orderKey(order))) {
+      if (allSelected) {
         return current.filter((selectedKey) => !keysToToggle.includes(selectedKey));
       }
       return [...new Set([...current, ...keysToToggle])];
@@ -299,11 +310,80 @@ export default function PurchaseOrdersOverview() {
     }
   };
 
+  const canApplyInventoryFor = (order) => Boolean(order) && hasPermission(
+    order.type === 'PRODUCT' ? 'product-inventory.update' : 'cylinder-inventory.update'
+  );
+
+  const applyOrderToInventory = async (order, item = null) => {
+    if (!order || order.inventoryApplied || inventoryBusyKey) return;
+    if (item && item.inventoryApplied) return;
+    if (!canApplyInventoryFor(order)) {
+      await showAlert({
+        title: 'Sin permiso',
+        message: 'No tienes permiso para actualizar el inventario.',
+        variant: 'warning'
+      });
+      return;
+    }
+    const pendingItems = item ? [item] : (order.items || []).filter((line) => !line.inventoryApplied);
+    if (pendingItems.length === 0) return;
+    const message = item
+      ? `Se agregará(n) ${formatQuantity(item.quantity)} de "${item.name}" al inventario de ${order.branchName}. Existencia actual: ${formatStock(item.liveStock, order.type)} → resultante: ${formatStock(item.resultingStock, order.type)}. Esta acción no se puede repetir para este artículo.`
+      : `Se agregarán las cantidades pendientes del pedido "${order.title}" al inventario de ${order.branchName}. Esta acción no se puede repetir por artículo.`;
+    const confirmed = await showAlert({
+      title: item ? 'Agregar artículo al inventario' : 'Agregar pedido al inventario',
+      message,
+      variant: 'warning',
+      showReject: true,
+      acceptLabel: item ? 'Agregar artículo' : 'Agregar al inventario',
+      rejectLabel: 'Cancelar'
+    });
+    if (!confirmed) return;
+    const key = orderKey(order);
+    setInventoryBusyKey(key);
+    setError('');
+    try {
+      const payload = item?.lineId ? { itemIds: [item.lineId] } : {};
+      const response = await axios.post(
+        `${API_URL}/api/purchase-orders/${order.type}/${order.id}/inventory`,
+        payload
+      );
+      const updatedOrder = { ...response.data, type: order.type };
+      setOrders((current) => current.map((orderItem) =>
+        orderKey(orderItem) === key ? { ...orderItem, ...updatedOrder, type: orderItem.type } : orderItem
+      ));
+      await showAlert({
+        title: 'Inventario actualizado',
+        message: item
+          ? `El artículo "${item.name}" se agregó al inventario correctamente.`
+          : `Las cantidades pendientes del pedido "${order.title}" se agregaron al inventario correctamente.`,
+        variant: 'success'
+      });
+    } catch (requestError) {
+      const message = requestError.response?.data?.message
+        || 'No se pudo agregar el pedido al inventario.';
+      if (requestError.response?.status === 409) {
+        try {
+          await loadOrders();
+        } catch (reloadError) {
+          // mantener los datos actuales si falla la recarga
+        }
+      }
+      await showAlert({
+        title: 'No se pudo actualizar el inventario',
+        message,
+        variant: 'error'
+      });
+    } finally {
+      setInventoryBusyKey('');
+    }
+  };
+
   return (
     <main className="mx-auto min-w-0 max-w-7xl p-4 md:p-8">
       <header className="mb-6 border-b border-base-300 pb-4">
         <p className="text-xs font-bold uppercase tracking-widest text-primary">Pedidos · consulta</p>
-        <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Pedidos de productos y helados</h1>
+        <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Pedidos vinculados de productos y helados</h1>
       </header>
 
       {error && <div className="alert alert-error mb-4" role="alert">{error}</div>}
@@ -316,59 +396,19 @@ export default function PurchaseOrdersOverview() {
         <label className="form-control min-w-0">
           <span className="label-text mb-1">Tipo de pedido</span>
           <select className="select select-bordered w-full" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-            <option value="ALL">Todos</option>
-            <option value="PRODUCT">Productos</option>
-            <option value="ICE_CREAM">Helados</option>
+            <option value="ALL">Todos los vinculados</option>
+            <option value="PRODUCT">Vinculados con productos</option>
+            <option value="ICE_CREAM">Vinculados con helados</option>
           </select>
         </label>
       </section>
 
       {!loading && filteredOrders.some((order) => order.includePrices) && (
         <dl className="mb-5 grid grid-cols-1 gap-3 border-b border-base-300 pb-5 sm:grid-cols-3">
-          <div><dt className="text-sm text-base-content/65">Subtotal de pedidos con precios</dt><dd className="text-lg font-semibold">{money(pricedOrdersTotals.subtotal)}</dd></div>
+          <div><dt className="text-sm text-base-content/65">Subtotal de pedidos vinculados con precios</dt><dd className="text-lg font-semibold">{money(pricedOrdersTotals.subtotal)}</dd></div>
           <div><dt className="text-sm text-base-content/65">IVA incluido (13%)</dt><dd className="text-lg font-semibold">{money(pricedOrdersTotals.vat)}</dd></div>
           <div><dt className="text-sm text-base-content/65">Total con IVA</dt><dd className="text-lg font-semibold text-primary">{money(pricedOrdersTotals.total)}</dd></div>
         </dl>
-      )}
-
-      {linkedPairs.length > 0 && (
-        <section className="mb-5 border-b border-base-300 pb-5">
-          <h2 className="mb-3 font-semibold">Pedidos vinculados</h2>
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-            {linkedPairs.map((pair) => (
-              <article key={pair.key} className="min-w-0 rounded-lg border border-base-300 p-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    {pair.orders.map((order) => (
-                      <p key={orderKey(order)} className="break-words text-sm">
-                        <span className="badge badge-outline badge-sm mr-2">{typeLabels[order.type]}</span>
-                        <span className="font-medium">{order.title}</span>
-                        <span className="text-base-content/65"> · Código: {order.code || '—'}</span>
-                      </p>
-                    ))}
-                  </div>
-                  {pair.totals && (
-                    <button className="btn btn-outline btn-primary btn-sm" onClick={() => openLinkedPairPdfDialog(pair)}>
-                      <PdfIcon className="h-4 w-4" />
-                      PDF combinado
-                    </button>
-                  )}
-                </div>
-                {pair.totals ? (
-                  <dl className="mt-3 grid grid-cols-1 gap-2 border-t border-base-300 pt-3 text-sm sm:grid-cols-3">
-                    <div><dt className="text-base-content/65">Subtotal</dt><dd className="font-semibold">{money(pair.totals.subtotal)}</dd></div>
-                    <div><dt className="text-base-content/65">IVA (13%)</dt><dd className="font-semibold">{money(pair.totals.vat)}</dd></div>
-                    <div><dt className="text-base-content/65">Total combinado</dt><dd className="font-semibold text-primary">{money(pair.totals.total)}</dd></div>
-                  </dl>
-                ) : (
-                  <p className="mt-3 border-t border-base-300 pt-3 text-xs text-base-content/65">
-                    Uno de los pedidos vinculados se guardó sin precios; no se puede calcular el total combinado.
-                  </p>
-                )}
-              </article>
-            ))}
-          </div>
-        </section>
       )}
 
       {selectedOrders.length > 0 && (
@@ -400,107 +440,271 @@ export default function PurchaseOrdersOverview() {
         </section>
       )}
 
-      {loading ? <p className="py-10 text-center">Cargando pedidos...</p> : filteredOrders.length === 0 ? (
-        <p className="py-10 text-center text-sm text-base-content/65">No hay pedidos guardados para estos filtros.</p>
+      {loading ? (
+        <p className="py-10 text-center">Cargando pedidos...</p>
+      ) : filteredPairs.length === 0 ? (
+        <p className="py-10 text-center text-sm text-base-content/65">
+          No hay pedidos vinculados para estos filtros.
+        </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
-          <table className="table table-zebra min-w-[980px]">
-            <thead><tr><th>Seleccionar</th><th>Tipo</th><th>Pedido</th><th>Código</th><th>Sucursal</th><th>Vínculo</th><th>Creado</th><th>Actualizado</th><th>Artículos</th><th>Total</th><th /></tr></thead>
-            <tbody>
-              {filteredOrders.map((order) => {
-                const totals = getOrderTotals(order);
-                return (
-                  <tr key={orderKey(order)}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        className="checkbox checkbox-primary checkbox-sm"
-                        aria-label={`Seleccionar ${order.title}`}
-                        checked={selectedOrderKeys.includes(orderKey(order))}
-                        disabled={!order.includePrices}
-                        title={order.includePrices
-                          ? (order.linkedOrderId ? 'Agregar al total combinado junto con su pedido vinculado' : 'Agregar al total combinado')
-                          : 'Este pedido se guardó sin precios'}
-                        onChange={() => toggleOrderSelection(order)}
-                      />
-                    </td>
-                    <td>{typeLabels[order.type]}</td>
-                    <td className="font-medium">{order.title}</td>
-                    <td>{order.code || '—'}</td>
-                    <td>{order.branchName}</td>
-                    <td className="max-w-[220px]">
-                      {order.linkedOrderId ? (
-                        <span className="badge badge-outline whitespace-normal text-left text-xs">
-                          {linkedOrderLabel(order)}
-                        </span>
-                      ) : '—'}
-                    </td>
-                    <td className="whitespace-nowrap">{dateTime(order.createdAt)}</td>
-                    <td className="whitespace-nowrap">{dateTime(order.updatedAt)}</td>
-                    <td>{order.items.length}</td>
-                    <td className="whitespace-nowrap">{totals ? money(totals.total) : 'Sin precios'}</td>
-                    <td><button className="btn btn-sm btn-outline" onClick={() => setSelectedOrder(order)}>Ver detalle</button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <section className="mb-5">
+          <h2 className="mb-3 font-semibold">Pedidos vinculados</h2>
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {filteredPairs.map((pair) => {
+              const pairSelected = pair.orders.every((order) =>
+                selectedOrderKeys.includes(orderKey(order))
+              );
+              return (
+                <article key={pair.key} className="min-w-0 rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      className="checkbox checkbox-primary checkbox-sm mt-1 shrink-0"
+                      aria-label={`Seleccionar pedido vinculado ${pair.orders.map((order) => order.title).join(' y ')}`}
+                      checked={pairSelected}
+                      disabled={!pair.totals}
+                      title={pair.totals
+                        ? 'Seleccionar ambos pedidos para el total y PDF combinado'
+                        : 'Uno de los pedidos se guardó sin precios'}
+                      onChange={() => togglePairSelection(pair)}
+                    />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      {pair.orders.map((order) => (
+                        <div key={orderKey(order)} className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className="badge badge-outline badge-sm">{typeLabels[order.type]}</span>
+                          <span className="font-medium break-words">{order.title}</span>
+                          <span className="text-base-content/65">· Código: {order.code || '—'}</span>
+                          {order.inventoryApplied ? (
+                            <span className="badge badge-success badge-outline badge-xs">Agregado</span>
+                          ) : (order.items || []).some((item) => item.inventoryApplied) ? (
+                            <span className="badge badge-warning badge-outline badge-xs">Parcial</span>
+                          ) : (
+                            <span className="badge badge-ghost badge-xs">Pendiente</span>
+                          )}
+                        </div>
+                      ))}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => setSelectedPairKey(pair.key)}
+                        >
+                          Ver detalle
+                        </button>
+                        {pair.totals && (
+                          <button className="btn btn-outline btn-primary btn-sm" onClick={() => openLinkedPairPdfDialog(pair)}>
+                            <PdfIcon className="h-4 w-4" />
+                            PDF combinado
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {pair.totals ? (
+                    <dl className="mt-3 grid grid-cols-1 gap-2 border-t border-base-300 pt-3 text-sm sm:grid-cols-3">
+                      <div><dt className="text-base-content/65">Subtotal</dt><dd className="font-semibold">{money(pair.totals.subtotal)}</dd></div>
+                      <div><dt className="text-base-content/65">IVA (13%)</dt><dd className="font-semibold">{money(pair.totals.vat)}</dd></div>
+                      <div><dt className="text-base-content/65">Total combinado</dt><dd className="font-semibold text-primary">{money(pair.totals.total)}</dd></div>
+                    </dl>
+                  ) : (
+                    <p className="mt-3 border-t border-base-300 pt-3 text-xs text-base-content/65">
+                      Uno de los pedidos vinculados se guardó sin precios; no se puede calcular el total combinado.
+                    </p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
 
-      {selectedOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="presentation" onClick={() => setSelectedOrder(null)}>
-          <section className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-lg bg-base-100 p-4 shadow-xl sm:p-6" role="dialog" aria-modal="true" aria-labelledby="purchase-order-detail-title" onClick={(event) => event.stopPropagation()}>
+      {selectedPair && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+          role="presentation"
+          onClick={() => setSelectedPairKey(null)}
+        >
+          <section
+            className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-xl bg-base-100 p-4 shadow-xl sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="purchase-order-pair-detail-title"
+            onClick={(event) => event.stopPropagation()}
+          >
             <header className="mb-4 flex items-start justify-between gap-3 border-b border-base-300 pb-3">
               <div className="min-w-0">
-                <p className="text-xs uppercase tracking-wide text-primary">{typeLabels[selectedOrder.type]} · {selectedOrder.branchName}</p>
-                <h2 id="purchase-order-detail-title" className="break-words text-xl font-semibold">{selectedOrder.title}</h2>
+                <p className="text-xs font-bold uppercase tracking-widest text-primary">Pedido vinculado · detalle</p>
+                <h2 id="purchase-order-pair-detail-title" className="break-words text-xl font-semibold">
+                  Pedido de productos y helados
+                </h2>
+                <p className="mt-1 text-sm text-base-content/65">
+                  Sucursal: {selectedPair.orders[0]?.branchName || '—'}
+                </p>
               </div>
-              <button className="btn btn-ghost btn-sm shrink-0" aria-label="Cerrar detalle" onClick={() => setSelectedOrder(null)}>×</button>
+              <button
+                className="btn btn-ghost btn-sm shrink-0"
+                aria-label="Cerrar detalle"
+                onClick={() => setSelectedPairKey(null)}
+              >
+                ×
+              </button>
             </header>
-            <p className="mb-2 text-sm text-base-content/65">Código: {selectedOrder.code || '—'} · Creado por {selectedOrder.createdBy} · {dateTime(selectedOrder.createdAt)}</p>
-            {selectedOrder.linkedOrderId && (
-              <p className="mb-4 text-sm">
-                <span className="text-base-content/65">Vinculado con:</span>{' '}
-                <span className="font-medium">{linkedOrderLabel(selectedOrder)}</span>
-              </p>
-            )}
-            <div className="space-y-4">
-              {selectedOrderSections.map((section) => (
-                <section key={section.key}>
-                  <h3 className="mb-2 text-base font-semibold text-primary">{section.title}</h3>
-                  <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
-                    <table className="table table-zebra min-w-[520px]">
-                      <thead><tr><th>Artículo</th><th>Existencia</th><th>Cantidad a pedir</th><th>Unidad de medida</th>{selectedOrder.includePrices && <><th>Precio unitario</th><th>Subtotal</th></>}</tr></thead>
-                      <tbody>
-                        {section.rows.map((item, index) => (
-                          <tr key={`${item.itemId}-${item.name}-${section.key}-${index}`}>
-                            <td>{item.name}</td>
-                            <td>{Number(item.currentStock).toFixed(selectedOrder.type === 'ICE_CREAM' ? 2 : 0)}</td>
-                            <td>{formatQuantity(item.quantity)}</td>
-                            <td>{formatUnitOfMeasure(item.unit, selectedOrder.type === 'ICE_CREAM' ? 'cilindro' : 'unidad')}</td>
-                            {selectedOrder.includePrices && <>
-                              <td>{money(item.unitPrice)}</td>
-                              <td>{money(Number(item.unitPrice || 0) * Number(item.quantity || 0))}</td>
-                            </>}
+
+            <div className="space-y-6">
+              {selectedPair.orders.map((order, index) => {
+                const orderTotals = getOrderTotals(order);
+                const pendingCount = (order.items || []).filter((item) => !item.inventoryApplied).length;
+                const orderBusy = inventoryBusyKey === orderKey(order);
+                return (
+                  <section key={orderKey(order)} className="rounded-xl border border-base-300 p-4">
+                    <header className="mb-3 border-b border-base-300 pb-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                        Sección {index + 1} de {selectedPair.orders.length} · {typeLabels[order.type]}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="break-words text-lg font-semibold">{order.title}</h3>
+                        {order.inventoryApplied ? (
+                          <span className="badge badge-success badge-outline whitespace-nowrap">Pedido agregado</span>
+                        ) : (order.items || []).some((item) => item.inventoryApplied) ? (
+                          <span className="badge badge-warning badge-outline whitespace-nowrap">Parcial</span>
+                        ) : (
+                          <span className="badge badge-ghost whitespace-nowrap">Pendiente</span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-sm text-base-content/65">
+                        Código: {order.code || '—'} · Creado por {order.createdBy} · {dateTime(order.createdAt)}
+                      </p>
+                      {order.linkedOrderId && (
+                        <p className="mt-1 text-sm">
+                          <span className="text-base-content/65">Vinculado con:</span>{' '}
+                          <span className="font-medium">{linkedOrderLabel(order)}</span>
+                        </p>
+                      )}
+                    </header>
+
+                    {order.inventoryApplied && (
+                      <div className="alert alert-success mb-3 py-2 text-sm" role="status">
+                        <span>
+                          Este pedido ya fue agregado al inventario
+                          {order.inventoryAppliedAt ? ` el ${dateTime(order.inventoryAppliedAt)}` : ''}
+                          {order.inventoryAppliedBy ? ` por ${order.inventoryAppliedBy}` : ''}.
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
+                      <table className="table table-zebra min-w-[860px]">
+                        <thead>
+                          <tr>
+                            <th>Artículo</th>
+                            <th>Existencia actual</th>
+                            <th>Cantidad a agregar</th>
+                            <th>Existencia resultante</th>
+                            <th>Unidad de medida</th>
+                            {order.includePrices && <><th>Precio unitario</th><th>Subtotal</th></>}
+                            <th>Inventario</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              ))}
+                        </thead>
+                        <tbody>
+                          {(order.items || []).map((item) => (
+                            <tr key={item.lineId || `${item.itemId}-${item.name}`}>
+                              <td>{item.name}</td>
+                              <td className="whitespace-nowrap">{formatStock(item.liveStock, order.type)}</td>
+                              <td>{formatQuantity(item.quantity)}</td>
+                              <td className="whitespace-nowrap font-medium">
+                                {item.inventoryApplied
+                                  ? formatStock(item.liveStock, order.type)
+                                  : formatStock(item.resultingStock, order.type)}
+                              </td>
+                              <td>{formatUnitOfMeasure(item.unit, order.type === 'ICE_CREAM' ? 'cilindro' : 'unidad')}</td>
+                              {order.includePrices && <>
+                                <td>{money(item.unitPrice)}</td>
+                                <td>{money(Number(item.unitPrice || 0) * Number(item.quantity || 0))}</td>
+                              </>}
+                              <td>
+                                {item.inventoryApplied ? (
+                                  <span className="badge badge-success badge-outline whitespace-nowrap">Agregado</span>
+                                ) : (
+                                  <button
+                                    className="btn btn-xs btn-primary whitespace-nowrap"
+                                    disabled={orderBusy || !canApplyInventoryFor(order)}
+                                    title={canApplyInventoryFor(order)
+                                      ? `Agregar ${item.name} al inventario`
+                                      : 'No tienes permiso para actualizar el inventario'}
+                                    onClick={() => applyOrderToInventory(order, item)}
+                                  >
+                                    {orderBusy ? 'Agregando...' : 'Agregar producto'}
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {orderTotals && (
+                      <dl className="ml-auto mt-3 grid max-w-sm grid-cols-2 gap-y-2 text-right text-sm">
+                        <dt className="text-base-content/65">Subtotal</dt><dd>{money(orderTotals.subtotal)}</dd>
+                        <dt className="text-base-content/65">IVA (13%)</dt><dd>{money(orderTotals.vat)}</dd>
+                        <dt className="font-semibold">Total con IVA</dt><dd className="font-semibold">{money(orderTotals.total)}</dd>
+                      </dl>
+                    )}
+
+                    <footer className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-base-300 pt-3">
+                      {order.inventoryApplied ? (
+                        <button
+                          className="btn btn-sm btn-outline btn-success"
+                          disabled
+                          title="Este pedido ya fue agregado al inventario"
+                        >
+                          Pedido agregado al inventario
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn-sm btn-primary"
+                          disabled={orderBusy || !canApplyInventoryFor(order) || pendingCount === 0}
+                          title={canApplyInventoryFor(order)
+                            ? 'Agregar todas las líneas pendientes de este pedido al inventario'
+                            : 'No tienes permiso para actualizar el inventario'}
+                          onClick={() => applyOrderToInventory(order)}
+                        >
+                          {orderBusy
+                            ? 'Agregando...'
+                            : pendingCount < (order.items || []).length
+                              ? 'Agregar pendientes al inventario'
+                              : 'Agregar todo al inventario'}
+                        </button>
+                      )}
+                    </footer>
+                  </section>
+                );
+              })}
             </div>
-            {(() => {
-              const totals = getOrderTotals(selectedOrder);
-              return totals && (
-                <dl className="ml-auto mt-4 grid max-w-sm grid-cols-2 gap-y-2 text-right">
-                  <dt className="text-base-content/65">Subtotal</dt><dd>{money(totals.subtotal)}</dd>
-                  <dt className="text-base-content/65">IVA (13%)</dt><dd>{money(totals.vat)}</dd>
-                  <dt className="font-semibold">Total con IVA</dt><dd className="font-semibold">{money(totals.total)}</dd>
-                </dl>
-              );
-            })()}
+
+            <footer className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-4">
+              <div>
+                {selectedPair.totals ? (
+                  <dl className="grid grid-cols-3 gap-3 text-sm">
+                    <div><dt className="text-base-content/65">Subtotal combinado</dt><dd className="font-semibold">{money(selectedPair.totals.subtotal)}</dd></div>
+                    <div><dt className="text-base-content/65">IVA (13%)</dt><dd className="font-semibold">{money(selectedPair.totals.vat)}</dd></div>
+                    <div><dt className="text-base-content/65">Total combinado</dt><dd className="font-semibold text-primary">{money(selectedPair.totals.total)}</dd></div>
+                  </dl>
+                ) : (
+                  <p className="text-xs text-base-content/65">
+                    Uno de los pedidos vinculados se guardó sin precios; no se puede calcular el total combinado.
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {selectedPair.totals && (
+                  <button className="btn btn-outline btn-primary btn-sm" onClick={() => openLinkedPairPdfDialog(selectedPair)}>
+                    <PdfIcon className="h-4 w-4" />
+                    PDF combinado
+                  </button>
+                )}
+                <button className="btn btn-sm btn-ghost" onClick={() => setSelectedPairKey(null)}>Cerrar</button>
+              </div>
+            </footer>
           </section>
         </div>
       )}

@@ -43,6 +43,20 @@ public class PurchaseOrder {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    @Column(name = "inventory_applied")
+    private Boolean inventoryApplied = false;
+
+    @Column(name = "inventory_applied_at")
+    private LocalDateTime inventoryAppliedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "inventory_applied_by")
+    private User inventoryAppliedBy;
+
+    public boolean isInventoryApplied() {
+        return Boolean.TRUE.equals(inventoryApplied);
+    }
+
     @ManyToOne(optional = false)
     @JoinColumn(name = "branch_id", nullable = false)
     private Branch branch;

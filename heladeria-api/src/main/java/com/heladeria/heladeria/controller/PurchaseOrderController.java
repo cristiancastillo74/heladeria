@@ -2,6 +2,7 @@ package com.heladeria.heladeria.controller;
 
 import com.heladeria.heladeria.dto.PurchaseOrderCandidateDTO;
 import com.heladeria.heladeria.dto.PurchaseOrderItemRequestDTO;
+import com.heladeria.heladeria.dto.PurchaseOrderInventoryRequestDTO;
 import com.heladeria.heladeria.dto.PurchaseOrderItemResponseDTO;
 import com.heladeria.heladeria.dto.PurchaseOrderLinkOptionDTO;
 import com.heladeria.heladeria.dto.PurchaseOrderRequestDTO;
@@ -14,6 +15,7 @@ import com.heladeria.heladeria.model.ProductInventory;
 import com.heladeria.heladeria.model.PurchaseOrder;
 import com.heladeria.heladeria.model.PurchaseOrderItem;
 import com.heladeria.heladeria.model.PurchaseOrderType;
+import com.heladeria.heladeria.model.Status;
 import com.heladeria.heladeria.model.User;
 import com.heladeria.heladeria.repository.BranchRepository;
 import com.heladeria.heladeria.repository.CylinderInventoryRepository;
@@ -24,11 +26,15 @@ import com.heladeria.heladeria.repository.PurchaseOrderRepository;
 import com.heladeria.heladeria.security.UserAccessService;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
@@ -174,11 +180,197 @@ public class PurchaseOrderController {
         accessService.requirePermission(actor, updatePermission(type));
         PurchaseOrder order = findOrder(type, id);
         ensureBranchAccessible(actor, order.getBranch());
+        if (hasAppliedInventory(order)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "No se puede editar un pedido que ya fue agregado al inventario");
+        }
         order.setBranch(resolveOrderBranch(actor, request.branchId()));
         order.setUpdatedAt(LocalDateTime.now());
         applyRequest(order, request);
         applyLink(order, request, false);
         return toResponse(orderRepository.save(order));
+    }
+
+    @PostMapping("/{type}/{id}/inventory")
+    public PurchaseOrderResponseDTO applyToInventory(
+            @PathVariable PurchaseOrderType type,
+            @PathVariable Long id,
+            @RequestBody(required = false) PurchaseOrderInventoryRequestDTO request,
+            Authentication authentication) {
+        User actor = accessService.actor(authentication);
+        accessService.requireAnyPermission(actor, viewPermission(type), "purchase-orders.overview.view");
+        accessService.requirePermission(actor,
+                type == PurchaseOrderType.PRODUCT ? "product-inventory.update" : "cylinder-inventory.update");
+        PurchaseOrder order = orderRepository.findByIdAndTypeForUpdate(id, type)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reporte de pedido no encontrado"));
+        ensureBranchAccessible(actor, order.getBranch());
+        if (order.isInventoryApplied()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Este pedido ya fue agregado al inventario");
+        }
+        if (order.getItems() == null || order.getItems().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El pedido no tiene artículos para agregar al inventario");
+        }
+
+        List<PurchaseOrderItem> pendingItems = order.getItems().stream()
+                .filter(item -> !isItemInventoryApplied(item))
+                .toList();
+        if (pendingItems.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Todas las líneas del pedido ya fueron agregadas al inventario");
+        }
+
+        List<PurchaseOrderItem> itemsToApply;
+        if (request != null && request.itemIds() != null && !request.itemIds().isEmpty()) {
+            Set<Long> requestedLineIds = new LinkedHashSet<>();
+            for (Long lineId : request.itemIds()) {
+                if (lineId != null) requestedLineIds.add(lineId);
+            }
+            if (requestedLineIds.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Selecciona al menos un artículo para agregar al inventario");
+            }
+            itemsToApply = new ArrayList<>();
+            for (Long lineId : requestedLineIds) {
+                PurchaseOrderItem match = order.getItems().stream()
+                        .filter(item -> lineId.equals(item.getId()))
+                        .findFirst()
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                "El artículo seleccionado no pertenece a este pedido"));
+                if (isItemInventoryApplied(match)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "El artículo " + match.getItemName() + " ya fue agregado al inventario");
+                }
+                itemsToApply.add(match);
+            }
+        } else {
+            itemsToApply = new ArrayList<>(pendingItems);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        Branch branch = order.getBranch();
+        for (PurchaseOrderItem item : itemsToApply) {
+            if (type == PurchaseOrderType.PRODUCT) {
+                applyProductItem(item, branch, now);
+            } else {
+                applyIceCreamItem(item, branch, actor, now);
+            }
+            item.setInventoryApplied(Boolean.TRUE);
+            item.setInventoryAppliedAt(now);
+        }
+        order.setUpdatedAt(now);
+        boolean allApplied = order.getItems().stream().allMatch(this::isItemInventoryApplied);
+        if (allApplied) {
+            markOrderInventoryApplied(order, actor, now);
+        }
+        return toResponse(orderRepository.save(order));
+    }
+
+    private void markOrderInventoryApplied(PurchaseOrder order, User actor, LocalDateTime now) {
+        order.setInventoryApplied(Boolean.TRUE);
+        order.setInventoryAppliedAt(now);
+        order.setInventoryAppliedBy(actor);
+        order.setUpdatedAt(now);
+    }
+
+    private boolean isItemInventoryApplied(PurchaseOrderItem item) {
+        return item != null && Boolean.TRUE.equals(item.getInventoryApplied());
+    }
+
+    private boolean hasAppliedInventory(PurchaseOrder order) {
+        if (order == null) return false;
+        if (order.isInventoryApplied()) return true;
+        return order.getItems() != null && order.getItems().stream().anyMatch(this::isItemInventoryApplied);
+    }
+
+    private void applyProductItem(PurchaseOrderItem item, Branch branch, LocalDateTime now) {
+        Product product = item.getProduct();
+        if (product == null || product.getId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El artículo " + item.getItemName() + " ya no existe");
+        }
+        BigDecimal quantity = item.getRequestedQuantity();
+        if (quantity == null || quantity.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La cantidad del artículo " + item.getItemName() + " no es válida");
+        }
+        int amount = quantity.setScale(0, RoundingMode.HALF_UP).intValue();
+        if (amount <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La cantidad del artículo " + item.getItemName() + " no es válida");
+        }
+        ProductInventory inventory = productInventoryRepository
+                .findByProductAndBranch(product, branch)
+                .orElse(null);
+        if (inventory == null) {
+            inventory = new ProductInventory();
+            inventory.setProduct(product);
+            inventory.setBranch(branch);
+            inventory.setStock(amount);
+            inventory.setCreatedAt(now);
+            inventory.setUpdatedAt(now);
+        } else {
+            int currentStock = inventory.getStock() == null ? 0 : inventory.getStock();
+            inventory.setStock(currentStock + amount);
+            inventory.setUpdatedAt(now);
+        }
+        productInventoryRepository.save(inventory);
+    }
+
+    private void applyIceCreamItem(PurchaseOrderItem item, Branch branch, User actor, LocalDateTime now) {
+        Cylinder cylinder = item.getCylinder();
+        if (cylinder == null || cylinder.getId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El artículo " + item.getItemName() + " ya no existe");
+        }
+        BigDecimal quantity = item.getRequestedQuantity();
+        if (quantity == null || quantity.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La cantidad del artículo " + item.getItemName() + " no es válida");
+        }
+        double total = quantity.doubleValue();
+        int wholeCylinders = (int) Math.floor(total + 1e-9);
+        double remainder = total - wholeCylinders;
+        List<Double> purchasedSizes = new ArrayList<>();
+        for (int index = 0; index < wholeCylinders; index++) {
+            purchasedSizes.add(1.0);
+        }
+        if (remainder > 1e-9) {
+            purchasedSizes.add(Math.min(1.0, remainder));
+        }
+
+        List<CylinderInventory> existing = cylinderInventoryRepository
+                .findAllByCylinderAndBranchOrderByCreatedAtAsc(cylinder, branch);
+        List<CylinderInventory> emptyRecords = new ArrayList<>();
+        for (CylinderInventory inventory : existing) {
+            if (inventory.getStatus() == Status.CYLINDER_VACIO
+                    || inventory.getFraction() == null
+                    || inventory.getFraction() <= 0) {
+                emptyRecords.add(inventory);
+            }
+        }
+
+        int nextEmpty = 0;
+        for (double size : purchasedSizes) {
+            CylinderInventory inventory;
+            if (nextEmpty < emptyRecords.size()) {
+                inventory = emptyRecords.get(nextEmpty++);
+                inventory.setStatus(Status.CYLINDER_LLENO);
+                inventory.setFraction(size);
+                inventory.setUser(actor);
+                inventory.setUpdatedAt(now);
+            } else {
+                inventory = new CylinderInventory();
+                inventory.setCylinder(cylinder);
+                inventory.setBranch(branch);
+                inventory.setStatus(Status.CYLINDER_LLENO);
+                inventory.setFraction(size);
+                inventory.setUser(actor);
+                inventory.setCreatedAt(now);
+                inventory.setUpdatedAt(now);
+            }
+            cylinderInventoryRepository.save(inventory);
+        }
     }
 
     private List<PurchaseOrderCandidateDTO> buildCandidates(PurchaseOrderType type, Long branchId) {
@@ -452,22 +644,59 @@ public class PurchaseOrderController {
     }
 
     private PurchaseOrderResponseDTO toResponse(PurchaseOrder order) {
+        Map<Long, Integer> productStockByProduct = new HashMap<>();
+        Map<Long, Double> cylinderStockByCylinder = new HashMap<>();
+        if (order.getBranch() != null && order.getBranch().getId() != null) {
+            for (ProductInventory inventory : productInventoryRepository.findByBranch_Id(order.getBranch().getId())) {
+                if (inventory.getProduct() != null && inventory.getProduct().getId() != null) {
+                    int stock = inventory.getStock() == null ? 0 : inventory.getStock();
+                    productStockByProduct.merge(inventory.getProduct().getId(), stock, Integer::sum);
+                }
+            }
+            for (CylinderInventory inventory : cylinderInventoryRepository.findByBranch_Id(order.getBranch().getId())) {
+                if (inventory.getCylinder() != null && inventory.getCylinder().getId() != null) {
+                    double fraction = inventory.getFraction() == null ? 0 : inventory.getFraction();
+                    cylinderStockByCylinder.merge(inventory.getCylinder().getId(), fraction, Double::sum);
+                }
+            }
+        }
         List<PurchaseOrderItemResponseDTO> items = order.getItems().stream()
-                .map(item -> new PurchaseOrderItemResponseDTO(
-                        item.getProduct() != null ? item.getProduct().getId() : item.getCylinder().getId(),
-                        item.getItemName(), item.getCurrentStock(),
-                        itemUnit(item, order),
-                        item.getRequestedQuantity(), item.getUnitPrice()))
+                .map(item -> {
+                    Long catalogId = item.getProduct() != null
+                            ? item.getProduct().getId() : item.getCylinder().getId();
+                    double liveStock = order.getType() == PurchaseOrderType.PRODUCT
+                            ? productStockByProduct.getOrDefault(catalogId, 0).doubleValue()
+                            : cylinderStockByCylinder.getOrDefault(catalogId, 0.0);
+                    boolean itemApplied = order.isInventoryApplied() || isItemInventoryApplied(item);
+                    double resultingStock = liveStock
+                            + (itemApplied ? 0.0 : requestedInventoryQuantity(order.getType(), item));
+                    return new PurchaseOrderItemResponseDTO(
+                            catalogId, item.getItemName(), item.getCurrentStock(),
+                            itemUnit(item, order), item.getRequestedQuantity(), item.getUnitPrice(),
+                            item.getId(), itemApplied, item.getInventoryAppliedAt(),
+                            liveStock, resultingStock);
+                })
                 .toList();
         PurchaseOrder linked = order.getLinkedOrder();
         return new PurchaseOrderResponseDTO(
                 order.getId(), order.getType(), order.getTitle(), order.getOrderCode(),
                 order.getBranch().getId(), order.getBranch().getName(), order.isIncludePrices(),
                 order.getCreatedAt(), order.getUpdatedAt(), order.getCreatedBy().getUsername(),
+                order.isInventoryApplied(), order.getInventoryAppliedAt(),
+                order.getInventoryAppliedBy() == null ? null : order.getInventoryAppliedBy().getUsername(),
                 linked == null ? null : linked.getId(),
                 linked == null ? null : linked.getType(),
                 linked == null ? null : linked.getTitle(),
                 linked == null ? null : linked.getOrderCode(),
                 items);
+    }
+
+    private double requestedInventoryQuantity(PurchaseOrderType type, PurchaseOrderItem item) {
+        BigDecimal quantity = item.getRequestedQuantity();
+        if (quantity == null || quantity.signum() <= 0) return 0.0;
+        if (type == PurchaseOrderType.PRODUCT) {
+            return quantity.setScale(0, RoundingMode.HALF_UP).doubleValue();
+        }
+        return quantity.doubleValue();
     }
 }

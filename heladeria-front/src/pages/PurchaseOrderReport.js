@@ -710,11 +710,21 @@ export default function PurchaseOrderReport({ type }) {
             <tbody>{sortedSavedOrders.map((order) => <tr key={order.id}>
               <td>{order.title}</td><td>{order.code || '—'}</td><td>{order.branchName}</td><td>{dateLabel(order.updatedAt)}</td>
               <td>{order.items.length}</td><td>{order.includePrices ? 'Incluidos' : 'Ocultos'}</td>
-              <td>
+              <td className="min-w-[200px]">
                 {order.linkedOrderId ? (
-                  <span className="badge badge-outline whitespace-normal text-left">
-                    {order.linkedOrderType === 'PRODUCT' ? 'Productos' : 'Helados'}: {order.linkedOrderTitle}{order.linkedOrderCode ? ` (${order.linkedOrderCode})` : ''}
-                  </span>
+                  <div className="space-y-1 py-1 text-left">
+                    <span className="inline-block rounded-md bg-base-200 px-2 py-0.5 text-xs font-medium text-base-content/75">
+                      {order.linkedOrderType === 'PRODUCT' ? 'Productos' : 'Helados'}
+                    </span>
+                    <p className="break-words text-sm leading-5">
+                      {order.linkedOrderTitle}
+                      {order.linkedOrderCode && (
+                        <span className="block text-xs leading-4 text-base-content/60">
+                          Código: {order.linkedOrderCode}
+                        </span>
+                      )}
+                    </p>
+                  </div>
                 ) : '—'}
               </td>
               <td className="whitespace-nowrap">

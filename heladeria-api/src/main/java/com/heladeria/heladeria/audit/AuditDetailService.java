@@ -524,6 +524,8 @@ public class AuditDetailService {
         snapshot.add("codigo", "Código", value.getOrderCode());
         snapshot.add("sucursal", "Sucursal", safeText(() -> value.getBranch() == null ? null : value.getBranch().getName()));
         snapshot.add("incluyePrecios", "Incluye precios", value.isIncludePrices(), booleanDisplay(value.isIncludePrices()));
+        snapshot.add("inventarioAplicado", "Agregado al inventario", value.isInventoryApplied(),
+                booleanDisplay(value.isInventoryApplied()));
         snapshot.add("vinculo", "Pedido vinculado", null,
                 safeText(() -> purchaseOrderLinkSummary(value.getLinkedOrder())));
         snapshot.add("articulos", "Artículos", null, safeText(() -> purchaseOrderItemsSummary(value.getItems())));
@@ -537,6 +539,8 @@ public class AuditDetailService {
         snapshot.add("codigo", "Código", value.code());
         snapshot.add("sucursal", "Sucursal", value.branchName());
         snapshot.add("incluyePrecios", "Incluye precios", value.includePrices(), booleanDisplay(value.includePrices()));
+        snapshot.add("inventarioAplicado", "Agregado al inventario", value.inventoryApplied(),
+                booleanDisplay(value.inventoryApplied()));
         snapshot.add("vinculo", "Pedido vinculado", value.linkedOrderId(),
                 safeText(() -> purchaseOrderLinkSummary(value.linkedOrderType(),
                         value.linkedOrderTitle(), value.linkedOrderCode())));
