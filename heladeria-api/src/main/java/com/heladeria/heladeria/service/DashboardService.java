@@ -52,7 +52,10 @@ public class DashboardService {
                 selectedDate.atStartOfDay(), selectedDate.plusDays(1).atStartOfDay(), branchId);
         BigDecimal cardSalesForDate = saleItemRepository.totalCardSalesBetween(
                 selectedDate.atStartOfDay(), selectedDate.plusDays(1).atStartOfDay(), branchId);
-        BigDecimal cashSalesForDate = salesForDate.subtract(cardSalesForDate);
+        BigDecimal transferSalesForDate = saleItemRepository.totalTransferSalesBetween(
+                selectedDate.atStartOfDay(), selectedDate.plusDays(1).atStartOfDay(), branchId);
+        BigDecimal electronicSalesForDate = cardSalesForDate.add(transferSalesForDate);
+        BigDecimal cashSalesForDate = salesForDate.subtract(electronicSalesForDate);
         BigDecimal expensesForDate = expenseRepository.totalExpensesForDate(
                 selectedDate, selectedDate.atStartOfDay(), selectedDate.plusDays(1).atStartOfDay(), branchId);
 
@@ -153,7 +156,8 @@ public class DashboardService {
             }
         }
 
-        return new DashboardDTO(salesForDate, cardSalesForDate, cashSalesForDate, expensesForDate, weeklySales,
+        return new DashboardDTO(salesForDate, cardSalesForDate, transferSalesForDate,
+                cashSalesForDate, expensesForDate, weeklySales,
                 bestSelling, leastSelling, bestSellingFlavors, alerts.stream().limit(20).toList());
     }
 

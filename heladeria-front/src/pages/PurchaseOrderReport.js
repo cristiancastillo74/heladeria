@@ -11,6 +11,7 @@ import ButtonSpinner from '../component/ButtonSpinner';
 import useSubmitLock from '../utils/useSubmitLock';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 import { drawPdfSections, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 import { formatQuantity, formatUnitOfMeasure } from '../utils/reportFormatters';
 import { buildOrderReportSections } from '../utils/orderReportSections';
@@ -109,6 +110,7 @@ export default function PurchaseOrderReport({ type }) {
   const [includePrices, setIncludePrices] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, runLockedSaveOrder] = useSubmitLock(currentOrderId ? 'Editando...' : 'Guardando...');
+  useLoadingEffect(loading, 'Cargando pedidos...');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [candidateSort, setCandidateSort] = useState({ key: 'currentStock', direction: 'asc' });

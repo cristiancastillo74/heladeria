@@ -62,6 +62,7 @@ public class SaleController {
             @RequestParam(value = "date", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(value = "username", required = false) String username,
+            @RequestParam(value = "paymentMethod", required = false) String paymentMethod,
             @RequestParam(value = "cardPayment", required = false) Boolean cardPayment,
             Authentication authentication){
         User actor = getActor(authentication);
@@ -71,6 +72,7 @@ public class SaleController {
         LocalDateTime startDate = date == null ? null : date.atStartOfDay();
         LocalDateTime endDate = date == null ? null : date.plusDays(1).atStartOfDay();
         String normalizedUsername = username == null || username.isBlank() ? null : username.trim();
+        String normalizedPaymentMethod = normalizePaymentMethod(paymentMethod, cardPayment);
         Page<Sale> sales;
         if (accessService.hasAllBranches(actor)) {
             if (branchId == null) {
@@ -80,10 +82,10 @@ public class SaleController {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sucursal no encontrada");
             }
             sales = saleService.listarVentasPorSucursal(
-                    branchId, startDate, endDate, normalizedUsername, cardPayment, pageable);
+                    branchId, startDate, endDate, normalizedUsername, normalizedPaymentMethod, pageable);
         } else {
             sales = saleService.listarVentasPorUsuario(
-                    actor.getIdUser(), startDate, endDate, normalizedUsername, cardPayment, pageable);
+                    actor.getIdUser(), startDate, endDate, normalizedUsername, normalizedPaymentMethod, pageable);
         }
         return sales.map(this::toHistory);
     }
@@ -225,11 +227,24 @@ public class SaleController {
         }
     }
 
+    private String normalizePaymentMethod(String paymentMethod, Boolean cardPayment) {
+        if (paymentMethod != null && !paymentMethod.isBlank()) {
+            String normalized = paymentMethod.trim().toUpperCase();
+            if (!normalized.equals("CASH") && !normalized.equals("CARD") && !normalized.equals("TRANSFER")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Método de pago inválido");
+            }
+            return normalized;
+        }
+        if (cardPayment == null) return null;
+        return Boolean.TRUE.equals(cardPayment) ? "CARD" : "CASH";
+    }
+
     private SaleHistoryDTO toHistory(Sale sale) {
         List<SaleItemDetailDTO> items = sale.getItems().stream().map(this::toItemDetail).toList();
         return new SaleHistoryDTO(sale.getId(), sale.getCreatedAt(), sale.getUser().getUsername(),
                 sale.getBranch().getName(), sale.getTotalAmount(), sale.getPaymentAmount(),
-                sale.getChangeAmount(), Boolean.TRUE.equals(sale.getCardPayment()), items);
+                sale.getChangeAmount(), Boolean.TRUE.equals(sale.getCardPayment()),
+                Boolean.TRUE.equals(sale.getTransferPayment()), items);
     }
 
     private SaleItemDetailDTO toItemDetail(SaleItem item) {

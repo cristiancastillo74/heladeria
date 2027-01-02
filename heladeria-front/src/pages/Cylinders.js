@@ -6,6 +6,7 @@ import { matchesText } from '../utils/tableFilters';
 import ButtonSpinner from '../component/ButtonSpinner';
 import useSubmitLock from '../utils/useSubmitLock';
 import { useAuth } from '../context/AuthContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 
 const Cylinders = () => {
     const { hasPermission } = useAuth();
@@ -21,6 +22,7 @@ const Cylinders = () => {
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     const [isSaving, runLockedSave]             = useSubmitLock(isEditing ? 'Editando...' : 'Guardando...');
     const [isDeleting, runLockedDelete]         = useSubmitLock('Eliminando...');
+    useLoadingEffect(loading, 'Cargando cilindros...');
 
     useEffect(() => {
         const fetchCylinders = async () =>{
@@ -87,7 +89,7 @@ const Cylinders = () => {
         [cylinders, filters]
     );
 
-    if(loading) return <p className='text-center mt-10'>Cagando Cylinders</p>
+    if(loading) return <p className='text-center mt-10'>Cargando cilindros...</p>
     if(error) return <p className='text-center mt-10 text-red-500'>{error}</p>
 
   

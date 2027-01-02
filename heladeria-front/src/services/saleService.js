@@ -27,6 +27,7 @@ export const saveSales = async (sale, branchId) => {
 export const getSalesHistory = async (branchId, page = 0, size = 50, filters = {}) => {
   const date = String(filters.date || '').trim();
   const username = String(filters.username || '').trim();
+  const paymentMethod = String(filters.paymentMethod || '').trim().toUpperCase();
   const cardPayment = String(filters.cardPayment ?? '').trim();
   const response = await axios.get(API_ENDPOINT, {
     params: {
@@ -35,7 +36,8 @@ export const getSalesHistory = async (branchId, page = 0, size = 50, filters = {
       size,
       ...(date ? { date } : {}),
       ...(username ? { username } : {}),
-      ...(cardPayment === 'true' || cardPayment === 'false' ? { cardPayment } : {})
+      ...(paymentMethod ? { paymentMethod } : {}),
+      ...(!paymentMethod && (cardPayment === 'true' || cardPayment === 'false') ? { cardPayment } : {})
     }
   });
 

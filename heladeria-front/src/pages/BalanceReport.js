@@ -11,10 +11,17 @@ import BranchFilter from '../component/BranchFilter';
 import { API_URL } from '../config/api';
 import { showAlert } from "../component/DialogHost";
 import { useBranding } from '../context/BrandingContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 import { drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 import PaginatedTable from '../component/PaginatedTable';
 import { matchesDate, matchesNumber, matchesOption, matchesText } from '../utils/tableFilters';
 import { EXPENSE_CLASSIFICATIONS, expenseClassificationLabel } from '../utils/expenseClassifications';
+import {
+  PAYMENT_METHOD_OPTIONS,
+  getPaymentMethodBadgeClass,
+  getPaymentMethodLabel,
+  getSalePaymentMethod
+} from '../utils/paymentMethods';
 
 const currency = (value) => `$${Number(value || 0).toFixed(2)}`;
 const formatDateTime = (value) => {
@@ -45,8 +52,9 @@ export default function BalanceReport() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('sales');
-  const [salesFilters, setSalesFilters] = useState({ date: '', username: '', cardPayment: '' });
+  const [salesFilters, setSalesFilters] = useState({ date: '', username: '', paymentMethod: '' });
   const [expenseFilters, setExpenseFilters] = useState({ descripcion: '', amount: '', typeExpense: '', classification: '' });
+  useLoadingEffect(loading, 'Cargando balance...');
 
   const fetchReport = async () => {
     if (!startDate || !endDate) {
@@ -74,7 +82,7 @@ export default function BalanceReport() {
         expenses: response.data.expenses || [],
         includeFixedExpenses
       });
-      setSalesFilters({ date: '', username: '', cardPayment: '' });
+      setSalesFilters({ date: '', username: '', paymentMethod: '' });
       setExpenseFilters({ descripcion: '', amount: '', typeExpense: '', classification: '' });
     } catch (error) {
       console.error("Error al obtener el reporte:", error.response?.data || error.message);
@@ -167,7 +175,9 @@ export default function BalanceReport() {
   const salesRows = useMemo(() => (report?.sales || []).map((sale) => ({
     ...sale,
     itemCount: Number(sale.itemCount || 0),
-    cardPayment: Boolean(sale.cardPayment)
+    cardPayment: Boolean(sale.cardPayment),
+    transferPayment: Boolean(sale.transferPayment),
+    paymentMethod: getSalePaymentMethod(sale)
   })), [report]);
 
   const expenseRows = useMemo(() => report?.expenses || [], [report]);
@@ -175,8 +185,8 @@ export default function BalanceReport() {
   const filteredSales = useMemo(() => salesRows.filter((sale) =>
     matchesDate(sale.createdAt, salesFilters.date)
     && matchesText(sale.username, salesFilters.username)
-    && (salesFilters.cardPayment === ''
-      || String(Boolean(sale.cardPayment)) === salesFilters.cardPayment)
+    && (salesFilters.paymentMethod === ''
+      || sale.paymentMethod === salesFilters.paymentMethod)
   ), [salesRows, salesFilters]);
 
   const expenseTypeOptions = useMemo(() => Array.from(new Set(
@@ -230,7 +240,7 @@ export default function BalanceReport() {
       {report && (
         <div id="report-content" className="space-y-6">
           {/* Tarjetas de resumen */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             <Card className="p-4 text-center">
               <h2 className="text-gray-500 text-sm">Ventas Totales</h2>
               <p className="text-xl font-bold text-primary">${report.totalSale.toFixed(2)}</p>
@@ -238,6 +248,10 @@ export default function BalanceReport() {
             <Card className="p-4 text-center">
               <h2 className="text-gray-500 text-sm">Ventas con Tarjeta</h2>
               <p className="text-xl font-bold text-primary">${(report.cardSales ?? 0).toFixed(2)}</p>
+            </Card>
+            <Card className="p-4 text-center">
+              <h2 className="text-gray-500 text-sm">Ventas por Transferencia</h2>
+              <p className="text-xl font-bold text-secondary">${(report.transferSales ?? 0).toFixed(2)}</p>
             </Card>
             <Card className="p-4 text-center">
               <h2 className="text-gray-500 text-sm">Ventas en Efectivo</h2>
@@ -258,7 +272,7 @@ export default function BalanceReport() {
               <p className="text-lg font-semibold text-orange-600">${report.variableExpenses.toFixed(2)}</p>
             </Card>
 
-            <Card className="col-span-1 w-full p-4 text-center sm:col-span-2 lg:col-span-3 xl:col-span-6">
+            <Card className="col-span-1 w-full p-4 text-center sm:col-span-2 lg:col-span-3 xl:col-span-4">
               <h2 className="text-black-500 font-bold text-sm">RESUMEN DEL MES</h2>
               {report.netBalance >= 0 ? (
                 <p className="text-lg font-semibold text-green-600">${report.netBalance.toFixed(2)}</p>
@@ -269,6 +283,10 @@ export default function BalanceReport() {
                 <p>
                   <span className="text-gray-500">Tarjeta: </span>
                   <strong className="text-primary">${(report.cardSales ?? 0).toFixed(2)}</strong>
+                </p>
+                <p>
+                  <span className="text-gray-500">Transferencia: </span>
+                  <strong className="text-secondary">${(report.transferSales ?? 0).toFixed(2)}</strong>
                 </p>
                 <p>
                   <span className="text-gray-500">Efectivo: </span>
@@ -375,23 +393,20 @@ export default function BalanceReport() {
                     { key: 'date', label: 'Fecha', type: 'date' },
                     { key: 'username', label: 'Usuario', type: 'text', placeholder: 'Buscar usuario...' },
                     {
-                      key: 'cardPayment',
+                      key: 'paymentMethod',
                       label: 'Método de pago',
                       type: 'select',
                       allLabel: 'Todos',
-                      options: [
-                        { value: 'true', label: 'Tarjeta' },
-                        { value: 'false', label: 'Efectivo' }
-                      ]
+                      options: PAYMENT_METHOD_OPTIONS
                     }
                   ]}
                   filterValues={salesFilters}
                   onFilterApply={(nextFilters) => setSalesFilters({
                     date: nextFilters.date || '',
                     username: (nextFilters.username || '').trim(),
-                    cardPayment: nextFilters.cardPayment || ''
+                    paymentMethod: nextFilters.paymentMethod || ''
                   })}
-                  onFilterClear={() => setSalesFilters({ date: '', username: '', cardPayment: '' })}
+                  onFilterClear={() => setSalesFilters({ date: '', username: '', paymentMethod: '' })}
                   filasPorPagina={10}
                   defaultSort={{ key: 'createdAt', direction: 'desc' }}
                   sortConfig={[
@@ -402,7 +417,7 @@ export default function BalanceReport() {
                     { label: 'TOTAL', key: 'totalAmount', type: 'number' },
                     { label: 'PAGÓ', key: 'paymentAmount', type: 'number' },
                     { label: 'VUELTO', key: 'changeAmount', type: 'number' },
-                    { label: 'MÉTODO', key: 'cardPayment', type: 'string' }
+                    { label: 'MÉTODO', key: 'paymentMethod', type: 'string' }
                   ]}
                   emptyMessage="No hay ventas en el periodo seleccionado."
                   renderRow={(sale) => (
@@ -415,8 +430,8 @@ export default function BalanceReport() {
                       <td className="text-center">{currency(sale.paymentAmount)}</td>
                       <td className="text-center font-medium text-success">{currency(sale.changeAmount)}</td>
                       <td className="text-center">
-                        <span className={`badge badge-sm ${sale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
-                          {sale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                        <span className={`badge badge-sm ${getPaymentMethodBadgeClass(sale)}`}>
+                          {getPaymentMethodLabel(sale)}
                         </span>
                       </td>
                     </tr>
@@ -438,8 +453,8 @@ export default function BalanceReport() {
                         <div>
                           <dt className="text-xs text-base-content/60">Método</dt>
                           <dd>
-                            <span className={`badge badge-sm ${sale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
-                              {sale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                            <span className={`badge badge-sm ${getPaymentMethodBadgeClass(sale)}`}>
+                              {getPaymentMethodLabel(sale)}
                             </span>
                           </dd>
                         </div>

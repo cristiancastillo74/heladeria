@@ -3,7 +3,7 @@ import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import PaginatedTable from '../component/PaginatedTable';
 import { showAlert } from '../component/DialogHost';
 import { useAuth } from '../context/AuthContext';
-import { useLoading } from '../context/LoadingContext';
+import { useLoading, useLoadingEffect } from '../context/LoadingContext';
 import {
   createRole,
   deleteRole,
@@ -46,6 +46,7 @@ export default function Roles() {
   const [deleting, runLockedDelete] = useSubmitLock();
   const [form, setForm] = useState(emptyForm);
   const [filters, setFilters] = useState({ name: '', code: '', scope: '' });
+  useLoadingEffect(loading, 'Cargando roles y permisos...');
 
   const loadData = async () => {
     setError('');

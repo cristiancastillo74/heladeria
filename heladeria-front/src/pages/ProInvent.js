@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { matchesNumber, matchesText } from '../utils/tableFilters';
 import ButtonSpinner from '../component/ButtonSpinner';
 import useSubmitLock from '../utils/useSubmitLock';
+import { useLoadingEffect } from '../context/LoadingContext';
 
 const ProInvent = () => {
 
@@ -30,6 +31,7 @@ const ProInvent = () => {
     const [filters, setFilters]                         = useState({ product: '', stock: '' });
     const [showAllSummary, setShowAllSummary]           = useState(false);
     const [activeTab, setActiveTab]                     = useState('active');
+    useLoadingEffect(loading, 'Cargando inventario de productos...');
 
     useEffect(() => {
         const fetchProInvents = async () =>{
@@ -191,7 +193,7 @@ const ProInvent = () => {
     const maxSummaryStock = summaryItems.reduce((max, item) => Math.max(max, item.stock), 0) || 1;
     const numberFormat = (value) => Number(value || 0).toLocaleString('es-SV');
 
-    if(loading) return <p className='text-center mt-10'>Cargando Productos..</p>
+    if(loading) return <p className='text-center mt-10'>Cargando inventario de productos...</p>
     if(error)   return <p className='text-center mt-10 text-red-500'>{error}</p>
 
   

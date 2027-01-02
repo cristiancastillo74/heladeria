@@ -35,6 +35,7 @@ public class BalanceReportServiceImp implements BalanceReportService{
         LocalDateTime endDateTime = endDate.plusDays(1).atStartOfDay();
         BigDecimal totalSales       = saleItemRepository.getTotalSalesAmount(startDateTime, endDateTime, branchId);
         BigDecimal cardSales        = saleItemRepository.getTotalCardSalesAmount(startDateTime, endDateTime, branchId);
+        BigDecimal transferSales    = saleItemRepository.getTotalTransferSalesAmount(startDateTime, endDateTime, branchId);
         BigDecimal allExpenses = expenseRepository.getTotalExpenses(
             startDate, endDate, startDateTime, endDateTime, branchId);
         BigDecimal fixedExpenses = expenseRepository.getTotalExpensesByTypeExpense(
@@ -44,7 +45,9 @@ public class BalanceReportServiceImp implements BalanceReportService{
 
         if (totalSales       == null) totalSales        = BigDecimal.ZERO;
         if (cardSales        == null) cardSales         = BigDecimal.ZERO;
-        BigDecimal cashSales = totalSales.subtract(cardSales);
+        if (transferSales    == null) transferSales     = BigDecimal.ZERO;
+        BigDecimal electronicSales = cardSales.add(transferSales);
+        BigDecimal cashSales = totalSales.subtract(electronicSales);
         if (allExpenses      == null) allExpenses       = BigDecimal.ZERO;
         if (fixedExpenses    == null) fixedExpenses     = BigDecimal.ZERO;
         if (variableExpenses == null) variableExpenses  = BigDecimal.ZERO;
@@ -68,7 +71,7 @@ public class BalanceReportServiceImp implements BalanceReportService{
                 .map(this::toBalanceExpense)
                 .toList();
 
-        return new BalanceReportDTO(totalSales, cardSales, cashSales, totalExpenses,
+        return new BalanceReportDTO(totalSales, cardSales, transferSales, cashSales, totalExpenses,
                 netBalance, fixedExpenses, variableExpenses, sales, expenses);
     }
 
@@ -89,7 +92,8 @@ public class BalanceReportServiceImp implements BalanceReportService{
                 sale.getTotalAmount(),
                 sale.getPaymentAmount(),
                 sale.getChangeAmount(),
-                Boolean.TRUE.equals(sale.getCardPayment())
+                Boolean.TRUE.equals(sale.getCardPayment()),
+                Boolean.TRUE.equals(sale.getTransferPayment())
         );
     }
 

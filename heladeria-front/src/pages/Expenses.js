@@ -8,6 +8,7 @@ import { matchesNumber, matchesOption, matchesText } from '../utils/tableFilters
 import { EXPENSE_CLASSIFICATIONS, expenseClassificationLabel } from '../utils/expenseClassifications';
 import ButtonSpinner from '../component/ButtonSpinner';
 import useSubmitLock from '../utils/useSubmitLock';
+import { useLoadingEffect } from '../context/LoadingContext';
 
 const getTodayForInput = () => {
   const today = new Date();
@@ -58,6 +59,7 @@ const Expenses = () => {
     const [filters, setFilters]                         = useState({ descripcion: '', amount: '', typeExpense: '', classification: '' });
     const [kpiStartDate, setKpiStartDate]               = useState(getMonthStartForInput());
     const [kpiEndDate, setKpiEndDate]                   = useState(getTodayForInput());
+    useLoadingEffect(isLoading, 'Cargando gastos...');
 
     useEffect(() => {
         const fetchExpenses = async () =>{
@@ -238,7 +240,7 @@ const Expenses = () => {
         }
     })
 
-    if(isLoading) return <p className='text-center mt-10'>Cargando Productos..</p>
+    if(isLoading) return <p className='text-center mt-10'>Cargando gastos...</p>
     if(isError)   return <p className='text-center mt-10 text-red-500'>{isError}</p>
     
 return (

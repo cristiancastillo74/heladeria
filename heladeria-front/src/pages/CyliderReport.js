@@ -9,6 +9,7 @@ import PdfExportDialog from '../component/PdfExportDialog';
 import { API_URL } from '../config/api';
 import { showAlert } from "../component/DialogHost";
 import { useBranding } from '../context/BrandingContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 
 const PDF_COLUMNS = [
@@ -27,6 +28,8 @@ export default function CylinderReport() {
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [pdfColumns, setPdfColumns]     = useState(DEFAULT_PDF_COLUMNS);
   const [pdfBusy, setPdfBusy]           = useState(false);
+  const [loading, setLoading]           = useState(true);
+  useLoadingEffect(loading, 'Cargando reporte de cilindros...');
   //const [startDate, setStartDate]       = useState("2025-10-01");
   //const [endDate, setEndDate]           = useState("2025-10-21");
   // Paginación
@@ -54,6 +57,7 @@ export default function CylinderReport() {
   const totalPages = Math.ceil((data.length || 0) / itemsPerPage);
 
   const fetchReport = async () => {
+  setLoading(true);
   try {
     const res = await axios.get(`${API_URL}/api/reports/inventory/cylinders`, {
       params: { branchId: branchId || undefined }
@@ -62,6 +66,8 @@ export default function CylinderReport() {
     setData(res.data); // res.data es un array
   } catch (err) {
     console.error("Error fetching report", err);
+  } finally {
+    setLoading(false);
   }
 };
 

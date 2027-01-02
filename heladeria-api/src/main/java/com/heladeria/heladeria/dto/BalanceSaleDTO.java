@@ -12,5 +12,6 @@ public record BalanceSaleDTO(
         BigDecimal totalAmount,
         BigDecimal paymentAmount,
         BigDecimal changeAmount,
-        Boolean cardPayment
+        Boolean cardPayment,
+        Boolean transferPayment
 ) {}

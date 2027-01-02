@@ -94,6 +94,32 @@ public interface SaleItemRepository extends JpaRepository<SaleItem, Long> {
     );
 
     @Query("""
+        SELECT COALESCE(SUM(i.price * i.quantity), 0)
+        FROM SaleItem i JOIN i.sale s
+        WHERE s.createdAt >= :startDate AND s.createdAt < :endDate
+        AND (:branchId IS NULL OR s.branch.id = :branchId)
+        AND s.transferPayment = true
+    """)
+    BigDecimal totalTransferSalesBetween(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("branchId") Long branchId
+    );
+
+    @Query("""
+        SELECT COALESCE(SUM(i.price * i.quantity), 0)
+        FROM SaleItem i JOIN i.sale s
+        WHERE s.createdAt BETWEEN :startDate AND :endDate
+        AND (:branchId IS NULL OR s.branch.id = :branchId)
+        AND s.transferPayment = true
+    """)
+    BigDecimal getTotalTransferSalesAmount(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("branchId") Long branchId
+    );
+
+    @Query("""
         SELECT new com.heladeria.heladeria.dto.ProductSalesDTO(
             i.product.name, SUM(i.quantity), SUM(i.price * i.quantity)
         )

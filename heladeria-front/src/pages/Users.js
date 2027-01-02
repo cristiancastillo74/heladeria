@@ -13,6 +13,7 @@ import {
 	updateUser
 } from '../services/userService';
 import { useAuth } from '../context/AuthContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 
 const emptyForm = {
 	firstName: '', lastName: '', dui: '', phone: '', address: '', salary: '',
@@ -43,6 +44,7 @@ export default function Users() {
 	const [success, setSuccess] = useState('');
 	const [pendingDelete, setPendingDelete] = useState(null);
 	const [filters, setFilters] = useState({ username: '', name: '', role: '' });
+	useLoadingEffect(isLoading, 'Cargando usuarios...');
 
 	const filteredUsers = useMemo(() => users.filter((user) => {
 		const roleList = Array.isArray(user.roles) ? user.roles : [];

@@ -7,7 +7,7 @@ import ProductExtrasSettings from '../component/ProductExtrasSettings';
 import ButtonSpinner from '../component/ButtonSpinner';
 import { showAlert } from '../component/DialogHost';
 import { useAuth } from '../context/AuthContext';
-import { useLoading } from '../context/LoadingContext';
+import { useLoading, useLoadingEffect } from '../context/LoadingContext';
 import { matchesText } from '../utils/tableFilters';
 import useSubmitLock from '../utils/useSubmitLock';
 import {
@@ -126,6 +126,11 @@ export default function AdminSettings() {
   const [success, setSuccess] = useState('');
   const [thresholdValues, setThresholdValues] = useState({});
   const [filters, setFilters] = useState({ name: '' });
+  const sectionLoading = isLoading
+    && Boolean(activeSection)
+    && activeSection !== 'branding'
+    && activeSection !== 'productExtras';
+  useLoadingEffect(sectionLoading, 'Cargando configuración...');
 
   const activePrefix = sectionPermissions[activeSection] || '';
   const canCreate = Boolean(activePrefix) && hasPermission(`${activePrefix}.create`);
@@ -140,6 +145,7 @@ export default function AdminSettings() {
 
   const loadSection = async (section = activeSection) => {
     setError('');
+    setIsLoading(true);
     try {
       const values = isThresholdSectionFor(section)
         ? await loadThresholds(section)

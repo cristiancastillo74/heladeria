@@ -6,11 +6,12 @@ import { getSaleProInvents } from "../services/proInventService";
 import { getProductExtras } from "../services/productExtraService";
 import { useAuth } from "../context/AuthContext";
 import { useBranding } from "../context/BrandingContext";
-import { useLoading } from "../context/LoadingContext";
+import { useLoading, useLoadingEffect } from "../context/LoadingContext";
 import { showAlert, showPrompt } from "../component/DialogHost";
 import PaginatedTable from "../component/PaginatedTable";
 import ButtonSpinner from "../component/ButtonSpinner";
 import useSubmitLock from "../utils/useSubmitLock";
+import { PAYMENT_METHOD, getPaymentMethodLabel } from "../utils/paymentMethods";
 
 const createSaleTab = (id, branchId = '') => ({
   id,
@@ -119,12 +120,15 @@ const Sales = () => {
   const [productExtras, setProductExtras]     = useState([]);
   const [InvProducts, setInvProducts]         = useState([]);
   const [error, setError]                     = useState(null);
-  const [loading, setLoading]                 = useState(true);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [loadingInventory, setLoadingInventory] = useState(true);
+  const loading = loadingProducts || loadingInventory;
   const [showModal, setShowModal]             = useState(false);
   const [saleInfo, setSaleInfo]               = useState(null);
   const [showFlavorModal, setShowFlavorModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [isSavingSale, runLockedSaleSave] = useSubmitLock();
+  useLoadingEffect(loading, 'Cargando ventas...');
 
   useEffect(() => {
     if (!draftStorageKey) return;
@@ -221,7 +225,7 @@ const Sales = () => {
         setError('error al obtener Productos');
         console.error(err);
       } finally{
-        setLoading(false);
+        setLoadingProducts(false);
       }
     };
     fetchProducts();
@@ -231,8 +235,10 @@ const Sales = () => {
     const fetchInvProducts = async () => {
       if (isGlobalAdmin && !selectedBranchId) {
         setInvProducts([]);
+        setLoadingInventory(false);
         return;
       }
+      setLoadingInventory(true);
       try{
         const dat = await getSaleProInvents(isGlobalAdmin ? Number(selectedBranchId) : undefined);
         const data = dat.filter(p => p.stock > 0);
@@ -241,7 +247,7 @@ const Sales = () => {
         setError('error al obtener Productos con inventarios');
         console.error(err);
       } finally{
-        setLoading(false);
+        setLoadingInventory(false);
       }
     };
     fetchInvProducts();
@@ -348,22 +354,41 @@ const Sales = () => {
       const completedSaleId = salesWorkspace.activeId;
       const paymentResult = await showPrompt({
         title: 'Registrar venta',
-        message: 'Ingresa el monto que pagó el cliente:',
+        message: 'Selecciona el método de pago. Si es efectivo, ingresa el monto que pagó el cliente:',
         inputType: 'number',
         placeholder: '0.00',
+        disabledPlaceholder: 'No requerido',
         acceptLabel: 'Aceptar',
         rejectLabel: 'Cancelar',
-        checkboxLabel: 'Pago con tarjeta',
-        checkboxHint: 'Marca esta opción si el cliente pagó con tarjeta. No es necesario ingresar el monto.',
-        checkboxDisablesInput: true
+        optionsLabel: 'Método de pago',
+        options: [
+          { value: PAYMENT_METHOD.CASH, label: 'Efectivo' },
+          {
+            value: PAYMENT_METHOD.CARD,
+            label: 'Tarjeta',
+            hint: 'No es necesario ingresar el monto.',
+            disableInput: true
+          },
+          {
+            value: PAYMENT_METHOD.TRANSFER,
+            label: 'Transferencia',
+            hint: 'No es necesario ingresar el monto.',
+            disableInput: true
+          }
+        ]
       });
       if (paymentResult === null) return;
 
       const payment = typeof paymentResult === 'object' ? paymentResult.value : paymentResult;
-      const cardPayment = typeof paymentResult === 'object' ? Boolean(paymentResult.checked) : false;
-      const paymentFloat = cardPayment ? 0 : parseFloat(payment);
+      const paymentMethod = typeof paymentResult === 'object'
+        ? (paymentResult.option || PAYMENT_METHOD.CASH)
+        : PAYMENT_METHOD.CASH;
+      const cardPayment = paymentMethod === PAYMENT_METHOD.CARD;
+      const transferPayment = paymentMethod === PAYMENT_METHOD.TRANSFER;
+      const electronicPayment = cardPayment || transferPayment;
+      const paymentFloat = electronicPayment ? 0 : parseFloat(payment);
 
-      if (!cardPayment && (Number.isNaN(paymentFloat) || paymentFloat <= 0)) {
+      if (!electronicPayment && (Number.isNaN(paymentFloat) || paymentFloat <= 0)) {
         await showAlert({
           title: 'Monto inválido',
           message: 'Ingresa un monto válido mayor a 0.',
@@ -389,8 +414,9 @@ const Sales = () => {
 
           return base;
         }),
-        ...(cardPayment ? {} : { paymentAmount: paymentFloat }),
+        ...(electronicPayment ? {} : { paymentAmount: paymentFloat }),
         cardPayment,
+        transferPayment,
       };
 
 
@@ -410,13 +436,14 @@ const Sales = () => {
       console.log("Venta guardada:", response);
 
       const saleTotal = Number(response.totalAmount ?? calculateTotal());
-      const salePayment = Number(response.paymentAmount ?? (cardPayment ? saleTotal : paymentFloat));
-      const saleChange = Number(response.changeAmount ?? (salePayment - saleTotal));
+      const salePayment = Number(response.paymentAmount ?? (electronicPayment ? saleTotal : paymentFloat));
+      const saleChange = Number(response.changeAmount ?? (electronicPayment ? 0 : salePayment - saleTotal));
       setSaleInfo({
         total: saleTotal,
         payment: salePayment,
         change: saleChange,
         cardPayment: Boolean(response.cardPayment ?? cardPayment),
+        transferPayment: Boolean(response.transferPayment ?? transferPayment),
       });
       completeActiveSale(completedSaleId);
       setShowModal(true);
@@ -430,7 +457,7 @@ const Sales = () => {
     }
   });
 
-  if(loading) return <p className='text-center mt-10'>Cargando Productos..</p>
+  if(loading) return <p className='text-center mt-10'>Cargando ventas...</p>
   if(error)   return <p className='text-center mt-10 text-red-500'>{error}</p>
 
   return (
@@ -739,7 +766,7 @@ const Sales = () => {
 
               <p>
                 <strong>Método de pago:</strong>{' '}
-                {saleInfo.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                {getPaymentMethodLabel(saleInfo)}
               </p>
             </div>
 

@@ -18,6 +18,7 @@ import PdfExportDialog from '../component/PdfExportDialog';
 import { API_URL } from '../config/api';
 import { PdfIcon } from '../assets/icons';
 import { useBranding } from '../context/BrandingContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 
 const PDF_GROUPS = [
@@ -169,6 +170,7 @@ export default function SalesTrendReport() {
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [pdfColumns, setPdfColumns] = useState(ALL_PDF_COLUMNS);
   const [pdfBusy, setPdfBusy] = useState(false);
+  useLoadingEffect(loading, 'Cargando tendencia de ventas...');
 
   const report = useMemo(() => {
     if (!hasReport || !startDate || !endDate || endDate < startDate) {

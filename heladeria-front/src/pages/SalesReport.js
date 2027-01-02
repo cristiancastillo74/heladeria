@@ -9,6 +9,7 @@ import PdfExportDialog from '../component/PdfExportDialog';
 import { API_URL } from '../config/api';
 import { showAlert } from "../component/DialogHost";
 import { useBranding } from '../context/BrandingContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 import { buildPdfTable, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 
 const PDF_COLUMNS = [
@@ -43,6 +44,8 @@ export default function SalesReport() {
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [pdfColumns, setPdfColumns] = useState(DEFAULT_PDF_COLUMNS);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  useLoadingEffect(loading, 'Cargando reporte de ventas...');
 
   // Paginación
   const [currentPage, setCurrentPage] = useState(1);
@@ -65,6 +68,7 @@ export default function SalesReport() {
   const totalPages = Math.ceil(data.totalElements / itemsPerPage);  // Total de páginas
 
   const fetchReport = async () => {
+  setLoading(true);
   try {
     // Obtener ventas paginadas
     const res = await axios.get(`${API_URL}/api/reports/sales`, {
@@ -91,6 +95,8 @@ export default function SalesReport() {
     setTotalAmount(totalRes.data);
   } catch (err) {
     console.error("Error fetching report", err);
+  } finally {
+    setLoading(false);
   }
 };
 

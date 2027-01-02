@@ -3,7 +3,7 @@ import './App.css';
 import Layout from './component/Layout';
 import DialogHost from './component/DialogHost';
 import LoadingOverlay from './component/LoadingOverlay';
-import { LoadingProvider } from './context/LoadingContext';
+import { LoadingProvider, useLoadingEffect } from './context/LoadingContext';
 import Dashboard from './pages/Dashboard';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Products from './pages/Product';
@@ -31,6 +31,7 @@ import SalesHistory from './pages/SalesHistory';
 function ProtectedLayout() {
   const { isAuthenticated, isRefreshing } = useAuth();
   const location = useLocation();
+  useLoadingEffect(isRefreshing, 'Cargando sesión...');
 
   if (isRefreshing) {
     return <p className="p-10 text-center">Cargando sesión...</p>;
@@ -45,6 +46,7 @@ function ProtectedLayout() {
 
 function LoginRoute() {
   const { isAuthenticated, isRefreshing } = useAuth();
+  useLoadingEffect(isRefreshing, 'Cargando sesión...');
   if (isRefreshing) return <p className="p-10 text-center">Cargando sesión...</p>;
   return isAuthenticated ? <Navigate to="/" replace /> : <Login />;
 }

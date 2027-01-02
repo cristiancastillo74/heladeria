@@ -10,7 +10,7 @@ import useSubmitLock from '../utils/useSubmitLock';
 import { API_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
-import { useLoading } from '../context/LoadingContext';
+import { useLoading, useLoadingEffect } from '../context/LoadingContext';
 import { drawPdfSections, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 import { formatQuantity, formatUnitOfMeasure } from '../utils/reportFormatters';
 import {
@@ -86,6 +86,7 @@ export default function PurchaseOrdersOverview() {
   const [pdfColumns, setPdfColumns] = useState(DEFAULT_PDF_COLUMNS);
   const [pdfIncludeFooter, setPdfIncludeFooter] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
+  useLoadingEffect(loading, 'Cargando pedidos...');
 
   const loadOrders = useCallback(async () => {
     const [productOrders, iceCreamOrders] = await Promise.all([

@@ -3,12 +3,20 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { DeleteIcon, EditIcon } from '../assets/icons';
 import { useAuth } from '../context/AuthContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 import { deleteSale, getSalesHistory, getSalesStats } from '../services/saleService';
 import { API_URL } from '../config/api';
 import AuditLogButton from '../component/AuditLogButton';
 import PaginatedTable from '../component/PaginatedTable';
 import ButtonSpinner from '../component/ButtonSpinner';
 import useSubmitLock from '../utils/useSubmitLock';
+import {
+  PAYMENT_METHOD,
+  PAYMENT_METHOD_OPTIONS,
+  getPaymentMethodBadgeClass,
+  getPaymentMethodLabel,
+  getSalePaymentMethod
+} from '../utils/paymentMethods';
 
 const currency = (amount) => `$${Number(amount || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : '—';
@@ -59,7 +67,7 @@ export default function SalesHistory() {
   const [editingSale, setEditingSale] = useState(null);
   const [editItems, setEditItems] = useState([]);
   const [paymentAmount, setPaymentAmount] = useState('');
-  const [cardPayment, setCardPayment] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState(PAYMENT_METHOD.CASH);
   const [editDate, setEditDate] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -67,13 +75,15 @@ export default function SalesHistory() {
   const [deleting, runLockedDelete] = useSubmitLock('Eliminando...');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [filters, setFilters] = useState({ date: '', username: '', cardPayment: '' });
+  const [filters, setFilters] = useState({ date: '', username: '', paymentMethod: '' });
   const [statsStartDate, setStatsStartDate] = useState(getMonthStartForInput());
   const [statsEndDate, setStatsEndDate] = useState(getTodayForInput());
   const [stats, setStats] = useState(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState('');
   const [statsRefreshKey, setStatsRefreshKey] = useState(0);
+  useLoadingEffect(loading, 'Cargando ventas...');
+  useLoadingEffect(loadingMore, 'Cargando más ventas...');
 
   const loadSales = async (selectedBranchId = branchId, page = 0, append = false, activeFilters = filters) => {
     setError('');
@@ -191,13 +201,14 @@ export default function SalesHistory() {
 
   const salesWithItemCount = sales.map((sale) => ({
     ...sale,
+    paymentMethod: getSalePaymentMethod(sale),
     itemCount: (sale.items || []).reduce((count, item) => count + Number(item.quantity || 0), 0)
   }));
 
   const openEdit = (sale) => {
     setEditingSale(sale);
     setPaymentAmount(String(sale.paymentAmount ?? ''));
-    setCardPayment(Boolean(sale.cardPayment));
+    setPaymentMethod(getSalePaymentMethod(sale));
     setEditDate(toDateInput(sale.createdAt));
 
     setEditItems(
@@ -218,6 +229,8 @@ export default function SalesHistory() {
         : Number(item.unitPrice || 0) * Number(item.quantity || 0)),
     0
   );
+  const isElectronicPayment = paymentMethod === PAYMENT_METHOD.CARD
+    || paymentMethod === PAYMENT_METHOD.TRANSFER;
 
   const updateEditItem = (itemIndex, key, value) => {
     setEditItems((current) =>
@@ -273,11 +286,14 @@ export default function SalesHistory() {
           return;
         }
 
+        const electronicPayment = paymentMethod === PAYMENT_METHOD.CARD
+          || paymentMethod === PAYMENT_METHOD.TRANSFER;
         const corrected = await axios.put(
           `${API_URL}/helados/sale/${editingSale.id}`,
           {
-            ...(cardPayment ? {} : { paymentAmount: Number(paymentAmount) }),
-            cardPayment,
+            ...(electronicPayment ? {} : { paymentAmount: Number(paymentAmount) }),
+            cardPayment: paymentMethod === PAYMENT_METHOD.CARD,
+            transferPayment: paymentMethod === PAYMENT_METHOD.TRANSFER,
             createdAt: combineSaleDate(editingSale.createdAt, editDate),
             items: editItems.map((item) => ({
               product: { id: item.productId },
@@ -567,23 +583,20 @@ export default function SalesHistory() {
               { key: 'date', label: 'Fecha', type: 'date' },
               { key: 'username', label: 'Usuario', type: 'text', placeholder: 'Buscar usuario...' },
               {
-                key: 'cardPayment',
+                key: 'paymentMethod',
                 label: 'Método de pago',
                 type: 'select',
                 allLabel: 'Todos',
-                options: [
-                  { value: 'true', label: 'Tarjeta' },
-                  { value: 'false', label: 'Efectivo' }
-                ]
+                options: PAYMENT_METHOD_OPTIONS
               }
             ]}
             filterValues={filters}
             onFilterApply={(nextFilters) => setFilters({
               date: nextFilters.date || '',
               username: (nextFilters.username || '').trim(),
-              cardPayment: nextFilters.cardPayment || ''
+              paymentMethod: nextFilters.paymentMethod || ''
             })}
-            onFilterClear={() => setFilters({ date: '', username: '', cardPayment: '' })}
+            onFilterClear={() => setFilters({ date: '', username: '', paymentMethod: '' })}
             auditType="SaleController:helados-sale"
             containerClassName="w-full min-w-0 max-w-none p-0"
             tableClassName="table table-zebra w-full min-w-[900px] border text-sm"
@@ -601,7 +614,7 @@ export default function SalesHistory() {
               { label: 'TOTAL', key: 'totalAmount', type: 'number' },
               { label: 'PAGÓ', key: 'paymentAmount', type: 'number' },
               { label: 'VUELTO', key: 'changeAmount', type: 'number' },
-              { label: 'MÉTODO', key: 'cardPayment', type: 'string' }
+              { label: 'MÉTODO', key: 'paymentMethod', type: 'string' }
             ]}
             renderRow={(sale) => (
               <tr key={sale.id}>
@@ -613,8 +626,8 @@ export default function SalesHistory() {
                 <td>{currency(sale.paymentAmount)}</td>
                 <td className="font-medium text-success">{currency(sale.changeAmount)}</td>
                 <td>
-                  <span className={`badge badge-sm ${sale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
-                    {sale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                  <span className={`badge badge-sm ${getPaymentMethodBadgeClass(sale)}`}>
+                    {getPaymentMethodLabel(sale)}
                   </span>
                 </td>
                 <td><button className="btn btn-sm btn-outline" onClick={() => setSelectedSale(sale)}>Ver venta</button></td>
@@ -646,8 +659,8 @@ export default function SalesHistory() {
                   <div className="col-span-2">
                     <dt className="text-xs text-base-content/60">Método de pago</dt>
                     <dd>
-                      <span className={`badge badge-sm ${sale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
-                        {sale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                      <span className={`badge badge-sm ${getPaymentMethodBadgeClass(sale)}`}>
+                        {getPaymentMethodLabel(sale)}
                       </span>
                     </dd>
                   </div>
@@ -715,8 +728,8 @@ export default function SalesHistory() {
               <div>
                 <p className="text-xs text-base-content/60">Método de pago</p>
                 <p>
-                  <span className={`badge badge-sm ${selectedSale.cardPayment ? 'badge-primary' : 'badge-ghost'}`}>
-                    {selectedSale.cardPayment ? 'Tarjeta' : 'Efectivo'}
+                  <span className={`badge badge-sm ${getPaymentMethodBadgeClass(selectedSale)}`}>
+                    {getPaymentMethodLabel(selectedSale)}
                   </span>
                 </p>
               </div>
@@ -905,6 +918,19 @@ export default function SalesHistory() {
             </label>
 
             <label className="form-control mt-4">
+              <span className="label-text mb-1">Método de pago</span>
+              <select
+                className="select select-bordered"
+                value={paymentMethod}
+                onChange={(event) => setPaymentMethod(event.target.value)}
+              >
+                {PAYMENT_METHOD_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="form-control mt-4">
               <span className="label-text mb-1">Monto recibido</span>
 
               <input
@@ -912,32 +938,22 @@ export default function SalesHistory() {
                 type="number"
                 min={editTotal}
                 step="0.01"
-                required={!cardPayment}
-                disabled={cardPayment}
-                value={cardPayment ? editTotal.toFixed(2) : paymentAmount}
+                required={!isElectronicPayment}
+                disabled={isElectronicPayment}
+                value={isElectronicPayment ? editTotal.toFixed(2) : paymentAmount}
                 onChange={(event) => setPaymentAmount(event.target.value)}
               />
-              {cardPayment && (
+              {isElectronicPayment && (
                 <span className="label-text-alt mt-1 text-base-content/60">
-                  Con tarjeta se cobra el total exacto; no es necesario ingresar el monto.
+                  Con tarjeta o transferencia se cobra el total exacto; no es necesario ingresar el monto.
                 </span>
               )}
-            </label>
-
-            <label className="label cursor-pointer justify-start gap-2">
-              <input
-                type="checkbox"
-                className="checkbox checkbox-primary checkbox-sm"
-                checked={cardPayment}
-                onChange={(event) => setCardPayment(event.target.checked)}
-              />
-              <span className="label-text">Pago con tarjeta</span>
             </label>
 
             <p className="mt-3 text-sm">
               Vuelto calculado:{' '}
               <strong>
-                {currency(cardPayment ? 0 : Number(paymentAmount || 0) - editTotal)}
+                {currency(isElectronicPayment ? 0 : Number(paymentAmount || 0) - editTotal)}
               </strong>
             </p>
 

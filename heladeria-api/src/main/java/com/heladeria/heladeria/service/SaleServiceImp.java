@@ -76,16 +76,16 @@ public class SaleServiceImp implements SaleService {
 
     @Override
     public Page<Sale> listarVentasPorSucursal(Long branchId, LocalDateTime startDate,
-            LocalDateTime endDate, String username, Boolean cardPayment, Pageable pageable) {
+            LocalDateTime endDate, String username, String paymentMethod, Pageable pageable) {
         return saleRepository.buscarVentasPorSucursalFiltradas(
-                branchId, startDate, endDate, username, cardPayment, pageable);
+                branchId, startDate, endDate, username, paymentMethod, pageable);
     }
 
     @Override
     public Page<Sale> listarVentasPorUsuario(Long userId, LocalDateTime startDate,
-            LocalDateTime endDate, String username, Boolean cardPayment, Pageable pageable) {
+            LocalDateTime endDate, String username, String paymentMethod, Pageable pageable) {
         return saleRepository.buscarVentasPorUsuarioFiltradas(
-                userId, startDate, endDate, username, cardPayment, pageable);
+                userId, startDate, endDate, username, paymentMethod, pageable);
     }
 
     @Override
@@ -143,18 +143,31 @@ public class SaleServiceImp implements SaleService {
                 ? BigDecimal.ZERO
                 : original.getTotalAmount();
         boolean cardPayment = Boolean.TRUE.equals(replacement.getCardPayment());
-        BigDecimal payment = resolverPago(total, replacement.getPaymentAmount(), cardPayment);
+        boolean transferPayment = Boolean.TRUE.equals(replacement.getTransferPayment());
+        validarMetodoPago(cardPayment, transferPayment);
+        BigDecimal payment = resolverPago(
+                total,
+                replacement.getPaymentAmount(),
+                cardPayment || transferPayment
+        );
 
         original.setPaymentAmount(payment);
         original.setChangeAmount(payment.subtract(total));
         original.setCardPayment(cardPayment);
+        original.setTransferPayment(transferPayment);
         original.setCreatedAt(createdAt != null ? createdAt : original.getCreatedAt());
 
         return saleRepository.save(original);
     }
 
-    private BigDecimal resolverPago(BigDecimal total, BigDecimal payment, boolean cardPayment) {
-        if (cardPayment && (payment == null || payment.compareTo(BigDecimal.ZERO) <= 0)) {
+    private void validarMetodoPago(boolean cardPayment, boolean transferPayment) {
+        if (cardPayment && transferPayment) {
+            throw new RuntimeException("Selecciona un solo método de pago");
+        }
+    }
+
+    private BigDecimal resolverPago(BigDecimal total, BigDecimal payment, boolean electronicPayment) {
+        if (electronicPayment && (payment == null || payment.compareTo(BigDecimal.ZERO) <= 0)) {
             payment = total;
         }
 
@@ -724,15 +737,23 @@ public class SaleServiceImp implements SaleService {
             item.setSale(sale);
         }
 
-        // Validar pago. Con tarjeta no se exige monto recibido: se cobra el total exacto.
+        // Validar pago. Con tarjeta o transferencia no se exige monto recibido:
+        // se cobra el total exacto.
         boolean cardPayment = Boolean.TRUE.equals(sale.getCardPayment());
-        BigDecimal payment = resolverPago(total, sale.getPaymentAmount(), cardPayment);
+        boolean transferPayment = Boolean.TRUE.equals(sale.getTransferPayment());
+        validarMetodoPago(cardPayment, transferPayment);
+        BigDecimal payment = resolverPago(
+                total,
+                sale.getPaymentAmount(),
+                cardPayment || transferPayment
+        );
 
         // Calcular vuelto
         BigDecimal change = payment.subtract(total);
 
         sale.setTotalAmount(total);
         sale.setCardPayment(cardPayment);
+        sale.setTransferPayment(transferPayment);
         sale.setDayClosed(false);
         sale.setCreatedAt(createdAt != null ? createdAt : LocalDateTime.now());
         sale.setPaymentAmount(payment);

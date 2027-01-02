@@ -6,6 +6,7 @@ import java.util.List;
 public record DashboardDTO(
         BigDecimal salesToday,
         BigDecimal cardSalesToday,
+        BigDecimal transferSalesToday,
         BigDecimal cashSalesToday,
         BigDecimal expensesToday,
         List<DailySalesDTO> weeklySales,

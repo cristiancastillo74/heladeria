@@ -8,6 +8,7 @@ import { matchesOption, matchesText } from '../utils/tableFilters';
 import { useAuth } from '../context/AuthContext';
 import ButtonSpinner from '../component/ButtonSpinner';
 import useSubmitLock from '../utils/useSubmitLock';
+import { useLoadingEffect } from '../context/LoadingContext';
 
 const Products = () => {
     const { hasPermission } = useAuth();
@@ -26,6 +27,7 @@ const Products = () => {
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     const [isSaving, runLockedSave]             = useSubmitLock(isEditing ? 'Editando...' : 'Guardando...');
     const [isDeleting, runLockedDelete]         = useSubmitLock('Eliminando...');
+    useLoadingEffect(loading, 'Cargando productos...');
 
 
 
@@ -144,7 +146,7 @@ const Products = () => {
     const displayedProducts = activeTab === 'iceCream' ? iceCreamProducts : otherProducts;
     const showBallsColumn = activeTab === 'iceCream';
 
-    if(loading) return <p className='text-center mt-10'>Cargando Productos..</p>
+    if(loading) return <p className='text-center mt-10'>Cargando productos...</p>
     if(error)   return <p className='text-center mt-10 text-red-500'>{error}</p>
 
   

@@ -3,6 +3,7 @@ import { getSaleCyInventDisponibles } from "../services/cyInventService";
 import { getSaleProInvents } from "../services/proInventService";
 import NumberStepper from "../component/NumberStepper";
 import { showAlert } from "../component/DialogHost";
+import { useLoadingEffect } from "../context/LoadingContext";
 
 
 const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAdmin = false }) => {
@@ -12,6 +13,9 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
   const [selectedDepot, setSelectedDepot] = useState(null);
   const [extraBallEnabled, setExtraBallEnabled] = useState(false);
   const [pendingBalls, setPendingBalls] = useState(1);
+  const [loadingCylinders, setLoadingCylinders] = useState(false);
+  const [loadingProInvents, setLoadingProInvents] = useState(false);
+  useLoadingEffect(loadingCylinders || loadingProInvents, 'Cargando sabores...');
 
 
   const ballsCount = product?.ballsPerUnit || 1;
@@ -30,6 +34,7 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
       setExtraBallEnabled(false);
       setPendingBalls(1);
 
+      setLoadingCylinders(true);
       const fetchCyInvents = async () => {
         try {
           const data = await getSaleCyInventDisponibles(branchId);
@@ -38,6 +43,8 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
           setCylinders(data);
         } catch (err) {
           console.log(err);
+        } finally {
+          setLoadingCylinders(false);
         }
       };
       fetchCyInvents();
@@ -45,7 +52,11 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
   }, [isOpen, branchId]);
 
   useEffect(() => {
-    if (!isOpen || (isGlobalAdmin && !branchId)) return;
+    if (!isOpen || (isGlobalAdmin && !branchId)) {
+      setLoadingProInvents(false);
+      return;
+    }
+    setLoadingProInvents(true);
     const fetchProInvents = async () => {
       try {
         const data = await getSaleProInvents(branchId);
@@ -55,6 +66,8 @@ const FlavorModal = ({ isOpen, onClose, onConfirm, product, branchId, isGlobalAd
         setProInvents(filteredData);
       } catch (err) {
         console.log(err);
+      } finally {
+        setLoadingProInvents(false);
       }
     };
     fetchProInvents();

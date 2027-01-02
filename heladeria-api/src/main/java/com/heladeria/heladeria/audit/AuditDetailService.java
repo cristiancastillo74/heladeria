@@ -495,8 +495,8 @@ public class AuditDetailService {
         snapshot.add("total", "Total", value.getTotalAmount(), money(value.getTotalAmount()));
         snapshot.add("pago", "Pago", value.getPaymentAmount(), money(value.getPaymentAmount()));
         snapshot.add("cambio", "Cambio", value.getChangeAmount(), money(value.getChangeAmount()));
-        boolean cardPayment = Boolean.TRUE.equals(value.getCardPayment());
-        snapshot.add("metodoPago", "Método de pago", cardPayment, cardPayment ? "Tarjeta" : "Efectivo");
+        String paymentMethod = salePaymentMethod(value.getCardPayment(), value.getTransferPayment());
+        snapshot.add("metodoPago", "Método de pago", paymentMethod, salePaymentMethodLabel(paymentMethod));
         snapshot.add("articulos", "Artículos", null, safeText(() -> saleItemsSummary(value)));
         return snapshot;
     }
@@ -511,10 +511,22 @@ public class AuditDetailService {
         snapshot.add("total", "Total", value.totalAmount(), money(value.totalAmount()));
         snapshot.add("pago", "Pago", value.paymentAmount(), money(value.paymentAmount()));
         snapshot.add("cambio", "Cambio", value.changeAmount(), money(value.changeAmount()));
-        boolean cardPayment = Boolean.TRUE.equals(value.cardPayment());
-        snapshot.add("metodoPago", "Método de pago", cardPayment, cardPayment ? "Tarjeta" : "Efectivo");
+        String paymentMethod = salePaymentMethod(value.cardPayment(), value.transferPayment());
+        snapshot.add("metodoPago", "Método de pago", paymentMethod, salePaymentMethodLabel(paymentMethod));
         snapshot.add("articulos", "Artículos", null, safeText(() -> saleItemsSummary(value.items())));
         return snapshot;
+    }
+
+    private String salePaymentMethod(Boolean cardPayment, Boolean transferPayment) {
+        if (Boolean.TRUE.equals(transferPayment)) return "TRANSFER";
+        if (Boolean.TRUE.equals(cardPayment)) return "CARD";
+        return "CASH";
+    }
+
+    private String salePaymentMethodLabel(String paymentMethod) {
+        if ("TRANSFER".equals(paymentMethod)) return "Transferencia";
+        if ("CARD".equals(paymentMethod)) return "Tarjeta";
+        return "Efectivo";
     }
 
     private AuditSnapshot snapshotPurchaseOrder(PurchaseOrder value) {

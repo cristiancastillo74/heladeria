@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 const LoadingContext = createContext(null);
 
@@ -47,4 +47,14 @@ export const useLoading = () => {
     throw new Error('useLoading debe usarse dentro de LoadingProvider');
   }
   return context;
+};
+
+export const useLoadingEffect = (active, message = 'Cargando...') => {
+  const { showLoading, hideLoading } = useLoading();
+
+  useEffect(() => {
+    if (!active) return undefined;
+    showLoading(message);
+    return () => hideLoading();
+  }, [active, message, showLoading, hideLoading]);
 };

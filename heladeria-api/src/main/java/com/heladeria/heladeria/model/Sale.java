@@ -27,6 +27,7 @@ public class Sale {
     private BigDecimal paymentAmount;
     private BigDecimal changeAmount;
     private Boolean cardPayment = false;
+    private Boolean transferPayment = false;
     private Boolean dayClosed = false;
 
     @CreatedDate

@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { API_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
+import { useLoadingEffect } from '../context/LoadingContext';
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 
@@ -28,6 +29,7 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useLoadingEffect(loading, 'Cargando indicadores...');
 
   useEffect(() => {
     let active = true;
@@ -99,10 +101,14 @@ export default function Dashboard() {
           <article className="border-l-4 border-emerald-700 bg-base-200 p-5">
             <p className="text-sm text-base-content/70">Vendido {selectedDateLabel}</p>
             <p className="mt-2 text-3xl font-semibold">{money(data.salesToday)}</p>
-            <div className="mt-4 grid grid-cols-2 gap-3 border-t border-base-300 pt-3">
+            <div className="mt-4 grid grid-cols-3 gap-3 border-t border-base-300 pt-3">
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-base-content/60">Tarjeta</p>
                 <p className="mt-0.5 text-lg font-semibold text-primary">{money(data.cardSalesToday)}</p>
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-base-content/60">Transferencia</p>
+                <p className="mt-0.5 text-lg font-semibold text-secondary">{money(data.transferSalesToday)}</p>
               </div>
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-base-content/60">Efectivo</p>

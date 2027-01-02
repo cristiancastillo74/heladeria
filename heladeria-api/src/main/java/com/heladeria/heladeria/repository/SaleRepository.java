@@ -24,14 +24,17 @@ public interface SaleRepository extends JpaRepository<Sale,Long> {
                   AND (:startDate IS NULL OR s.createdAt >= :startDate)
                   AND (:endDate IS NULL OR s.createdAt < :endDate)
                   AND (:username IS NULL OR LOWER(s.user.username) LIKE LOWER(CONCAT('%', :username, '%')))
-                  AND (:cardPayment IS NULL OR COALESCE(s.cardPayment, false) = :cardPayment)
+                  AND (:paymentMethod IS NULL OR
+                       (:paymentMethod = 'CASH' AND COALESCE(s.cardPayment, false) = false AND COALESCE(s.transferPayment, false) = false)
+                    OR (:paymentMethod = 'CARD' AND COALESCE(s.cardPayment, false) = true)
+                    OR (:paymentMethod = 'TRANSFER' AND COALESCE(s.transferPayment, false) = true))
                 """)
         Page<Sale> buscarVentasPorSucursalFiltradas(
                 @Param("branchId") Long branchId,
                 @Param("startDate") LocalDateTime startDate,
                 @Param("endDate") LocalDateTime endDate,
                 @Param("username") String username,
-                @Param("cardPayment") Boolean cardPayment,
+                @Param("paymentMethod") String paymentMethod,
                 Pageable pageable
         );
 
@@ -41,14 +44,17 @@ public interface SaleRepository extends JpaRepository<Sale,Long> {
                   AND (:startDate IS NULL OR s.createdAt >= :startDate)
                   AND (:endDate IS NULL OR s.createdAt < :endDate)
                   AND (:username IS NULL OR LOWER(s.user.username) LIKE LOWER(CONCAT('%', :username, '%')))
-                  AND (:cardPayment IS NULL OR COALESCE(s.cardPayment, false) = :cardPayment)
+                  AND (:paymentMethod IS NULL OR
+                       (:paymentMethod = 'CASH' AND COALESCE(s.cardPayment, false) = false AND COALESCE(s.transferPayment, false) = false)
+                    OR (:paymentMethod = 'CARD' AND COALESCE(s.cardPayment, false) = true)
+                    OR (:paymentMethod = 'TRANSFER' AND COALESCE(s.transferPayment, false) = true))
                 """)
         Page<Sale> buscarVentasPorUsuarioFiltradas(
                 @Param("userId") Long userId,
                 @Param("startDate") LocalDateTime startDate,
                 @Param("endDate") LocalDateTime endDate,
                 @Param("username") String username,
-                @Param("cardPayment") Boolean cardPayment,
+                @Param("paymentMethod") String paymentMethod,
                 Pageable pageable
         );
 

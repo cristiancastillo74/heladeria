@@ -11,6 +11,7 @@ import { getCylinderTypes } from '../services/adminConfigService';
 import { matchesNumber, matchesOption, matchesText } from '../utils/tableFilters';
 import ButtonSpinner from '../component/ButtonSpinner';
 import useSubmitLock from '../utils/useSubmitLock';
+import { useLoadingEffect } from '../context/LoadingContext';
 
 const isCylinderEmpty = (item) =>
   item?.status === 'CYLINDER_VACIO' || Number(item?.fraction || 0) <= 0;
@@ -40,6 +41,7 @@ const CyInvent = () => {
   const [filters, setFilters] = useState({ flavor: '', status: '', usage: '' });
   const [activeTab, setActiveTab] = useState('active');
   const [showAllSummary, setShowAllSummary] = useState(false);
+  useLoadingEffect(loading, 'Cargando inventario de cilindros...');
 
   useEffect(() => {
     const fetchCylinder = async () => {
@@ -249,7 +251,7 @@ const CyInvent = () => {
     maximumFractionDigits: digits
   });
 
-  if (loading) return <p className="text-center mt-10">Cargando Inventario de Cilindros</p>;
+  if (loading) return <p className="text-center mt-10">Cargando inventario de cilindros...</p>;
   if (error) return <p className="text-center mt-10 text-red-500">{error}</p>;
 
   return (

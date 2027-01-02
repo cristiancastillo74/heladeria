@@ -9,6 +9,7 @@ import PdfExportDialog from "../component/PdfExportDialog";
 import { API_URL } from "../config/api";
 import { showAlert } from "../component/DialogHost";
 import { useBranding } from "../context/BrandingContext";
+import { useLoadingEffect } from "../context/LoadingContext";
 import { buildPdfTable, drawReportFooter, drawReportHeader } from "../utils/pdfReport";
 
 const formatNumber = (value, digits = 1) => Number(value || 0).toLocaleString("es-SV", {
@@ -122,6 +123,7 @@ export default function CylinderBallsReport() {
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [pdfColumns, setPdfColumns] = useState(DEFAULT_PDF_COLUMNS);
   const [pdfBusy, setPdfBusy] = useState(false);
+  useLoadingEffect(loading, 'Cargando reporte de bolas por cilindro...');
 
   const fetchReport = async () => {
     if (startDate && endDate && endDate < startDate) {

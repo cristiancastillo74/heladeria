@@ -7,7 +7,7 @@ import { productExtraAdminService } from '../services/adminConfigService';
 import { getProducts } from '../services/productService';
 import { matchesText } from '../utils/tableFilters';
 import { useAuth } from '../context/AuthContext';
-import { useLoading } from '../context/LoadingContext';
+import { useLoading, useLoadingEffect } from '../context/LoadingContext';
 import ButtonSpinner from './ButtonSpinner';
 import useSubmitLock from '../utils/useSubmitLock';
 
@@ -35,6 +35,7 @@ export default function ProductExtrasSettings() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [filters, setFilters] = useState({ iceCream: '', extra: '' });
+  useLoadingEffect(isLoading, 'Cargando productos extras...');
 
   useEffect(() => {
     const loadData = async () => {

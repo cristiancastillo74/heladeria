@@ -12,6 +12,7 @@ import java.util.List;
 public class BalanceReportDTO {
     private BigDecimal totalSale;
     private BigDecimal cardSales;
+    private BigDecimal transferSales;
     private BigDecimal cashSales;
     private BigDecimal totalExpenses;
     private BigDecimal netBalance;
@@ -23,19 +24,21 @@ public class BalanceReportDTO {
     public BalanceReportDTO(
             BigDecimal totalSale,
             BigDecimal cardSales,
+            BigDecimal transferSales,
             BigDecimal cashSales,
             BigDecimal totalExpenses,
             BigDecimal netBalance,
             BigDecimal fixedExpenses,
             BigDecimal variableExpenses
     ) {
-        this(totalSale, cardSales, cashSales, totalExpenses, netBalance,
+        this(totalSale, cardSales, transferSales, cashSales, totalExpenses, netBalance,
                 fixedExpenses, variableExpenses, new ArrayList<>(), new ArrayList<>());
     }
 
     public BalanceReportDTO(
             BigDecimal totalSale,
             BigDecimal cardSales,
+            BigDecimal transferSales,
             BigDecimal cashSales,
             BigDecimal totalExpenses,
             BigDecimal netBalance,
@@ -46,6 +49,7 @@ public class BalanceReportDTO {
     ) {
         this.totalSale = totalSale;
         this.cardSales = cardSales;
+        this.transferSales = transferSales;
         this.cashSales = cashSales;
         this.totalExpenses = totalExpenses;
         this.netBalance = netBalance;

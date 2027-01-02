@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ClockIcon } from '../assets/icons';
 import { useAuth } from '../context/AuthContext';
 import { getAuditEvents } from '../services/auditService';
+import { useLoadingEffect } from '../context/LoadingContext';
 
 const formatDateTime = (value) => new Date(value).toLocaleString('es-SV', {
   dateStyle: 'medium',
@@ -14,6 +15,7 @@ export default function AuditLogButton({ targetType, targetId, targetLabel }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  useLoadingEffect(loading, 'Cargando auditoría...');
 
   if (!hasPermission('audit.view')) return null;
 
