@@ -1,6 +1,7 @@
 package com.heladeria.heladeria.controller;
 
 import com.heladeria.heladeria.dto.BalanceReportDTO;
+import com.heladeria.heladeria.dto.CylinderBallsReportDTO;
 import com.heladeria.heladeria.dto.CylinderInventoryReportDTO;
 import com.heladeria.heladeria.dto.ProductInventoryReportDTO;
 import com.heladeria.heladeria.dto.SalesReportDTO;
@@ -12,6 +13,7 @@ import com.heladeria.heladeria.repository.SaleItemRepository;
 import com.heladeria.heladeria.repository.SaleRepository;
 import com.heladeria.heladeria.security.UserAccessService;
 import com.heladeria.heladeria.service.BalanceReportService;
+import com.heladeria.heladeria.service.CylinderBallsReportService;
 import com.heladeria.heladeria.service.ProductInventoryReportService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -45,6 +47,8 @@ public class ReportController {
     private CylinderInventoryRepository cylinderInventoryRepository;
     @Autowired
     private BalanceReportService balanceReportService;
+    @Autowired
+    private CylinderBallsReportService cylinderBallsReportService;
     @Autowired
     private UserAccessService accessService;
 
@@ -129,6 +133,24 @@ public class ReportController {
             Authentication authentication) {
         Long scopedBranchId = scopedBranch(authentication, branchId);
         return cylinderInventoryRepository.getCylinderInventoryReport(scopedBranchId);
+    }
+
+    @GetMapping("/cylinder-balls")
+    @PreAuthorize("hasAuthority('reports.cylinder-balls.view')")
+    public CylinderBallsReportDTO getCylinderBallsReport(
+            @RequestParam(value = "startDate", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(value = "endDate", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "branchId", required = false) Long branchId,
+            Authentication authentication) {
+        if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "La fecha final debe ser igual o posterior a la fecha inicial");
+        }
+        Long scopedBranchId = scopedBranch(authentication, branchId);
+        return cylinderBallsReportService.getReport(scopedBranchId, startDate, endDate);
     }
 
     @GetMapping("/balance")

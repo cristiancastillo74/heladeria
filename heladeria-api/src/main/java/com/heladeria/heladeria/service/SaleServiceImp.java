@@ -13,7 +13,10 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -314,6 +317,185 @@ public class SaleServiceImp implements SaleService {
         }
     }
 
+    private static final double CONSUMPTION_EPSILON = 1e-6;
+
+    private void consumirBolasCilindro(
+            SaleItem item,
+            CylinderInventory selectedInventory,
+            int balls,
+            Branch branch
+    ) {
+        if (balls <= 0) {
+            return;
+        }
+
+        int remainingBalls = balls;
+        SaleFlavorSelection selectedSelection = null;
+
+        List<CylinderInventory> candidates = obtenerCilindrosDisponiblesDelSabor(
+                selectedInventory, branch);
+
+        for (CylinderInventory inventory : candidates) {
+            if (remainingBalls <= 0) {
+                break;
+            }
+
+            double estimatedBalls = obtenerBolasEstimadas(inventory);
+            if (estimatedBalls <= 0) {
+                continue;
+            }
+
+            double currentFraction = inventory.getFraction() == null
+                    ? 0
+                    : Math.max(0, Math.min(1, inventory.getFraction()));
+
+            if (currentFraction <= 0 || inventory.getStatus() == Status.CYLINDER_VACIO) {
+                continue;
+            }
+
+            double availableBalls = currentFraction * estimatedBalls;
+            int take;
+
+            if (availableBalls + CONSUMPTION_EPSILON >= remainingBalls) {
+                take = remainingBalls;
+                double newFraction = currentFraction - ((double) take / estimatedBalls);
+
+                if (newFraction <= 1e-9) {
+                    inventory.setFraction(0.0);
+                    inventory.setStatus(Status.CYLINDER_VACIO);
+                } else {
+                    inventory.setFraction(Math.min(1.0, newFraction));
+                    if (inventory.getStatus() == Status.CYLINDER_LLENO) {
+                        inventory.setStatus(Status.CYLINDER_EN_USO);
+                    }
+                }
+            } else {
+                // Se agota el resto disponible de este cilindro y se continúa
+                // con el siguiente cilindro del mismo sabor.
+                take = (int) Math.floor(availableBalls + CONSUMPTION_EPSILON);
+                inventory.setFraction(0.0);
+                inventory.setStatus(Status.CYLINDER_VACIO);
+            }
+
+            cylinderInventoryRepository.save(inventory);
+
+            if (take <= 0) {
+                continue;
+            }
+
+            SaleFlavorSelection flavorSelection =
+                    registrarConsumoSeleccion(item, inventory, take);
+
+            if (Objects.equals(inventory.getId(), selectedInventory.getId())) {
+                selectedSelection = flavorSelection;
+            }
+
+            remainingBalls -= take;
+        }
+
+        if (remainingBalls > 0) {
+            // No había más disponibilidad: se conserva el comportamiento
+            // anterior, dejando el cilindro seleccionado en cero y vacío.
+            selectedInventory.setFraction(0.0);
+            selectedInventory.setStatus(Status.CYLINDER_VACIO);
+            cylinderInventoryRepository.save(selectedInventory);
+
+            if (selectedSelection == null) {
+                registrarConsumoSeleccion(item, selectedInventory, remainingBalls);
+            } else {
+                selectedSelection.setBalls(selectedSelection.getBalls() + remainingBalls);
+            }
+        }
+    }
+
+    private List<CylinderInventory> obtenerCilindrosDisponiblesDelSabor(
+            CylinderInventory selectedInventory,
+            Branch branch
+    ) {
+        String flavor = selectedInventory.getCylinder() == null
+                ? null
+                : normalizarSabor(selectedInventory.getCylinder().getFlavor());
+
+        List<CylinderInventory> sameBranch =
+                cylinderInventoryRepository.findByBranch_Id(branch.getId());
+
+        List<CylinderInventory> candidates = new ArrayList<>();
+        for (CylinderInventory inventory : sameBranch) {
+            if (inventory == null || inventory.getCylinder() == null) {
+                continue;
+            }
+            if (inventory.getStatus() == Status.CYLINDER_VACIO) {
+                continue;
+            }
+            if (inventory.getFraction() == null || inventory.getFraction() <= 0) {
+                continue;
+            }
+            if (!Objects.equals(flavor, normalizarSabor(inventory.getCylinder().getFlavor()))) {
+                continue;
+            }
+            candidates.add(inventory);
+        }
+
+        Long selectedId = selectedInventory.getId();
+        candidates.sort(
+                Comparator
+                        // El cilindro seleccionado (el que el usuario estaba usando)
+                        // siempre se consume primero; después se continúa con los
+                        // demás cilindros disponibles del mismo sabor.
+                        .comparing((CylinderInventory inventory) ->
+                                !Objects.equals(inventory.getId(), selectedId))
+                        .thenComparingInt(inventory ->
+                                prioridadConsumo(inventory.getStatus()))
+                        .thenComparingDouble(inventory ->
+                                inventory.getStatus() == Status.CYLINDER_EN_USO
+                                        ? (inventory.getFraction() == null
+                                                ? Double.MAX_VALUE
+                                                : inventory.getFraction())
+                                        : 0d)
+                        .thenComparing(
+                                CylinderInventory::getCreatedAt,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(
+                                CylinderInventory::getId,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+        );
+
+        return candidates;
+    }
+
+    private int prioridadConsumo(Status status) {
+        if (status == Status.CYLINDER_EN_USO) return 0;
+        if (status == Status.CILINDRO_OTRO) return 1;
+        if (status == Status.CYLINDER_LLENO) return 2;
+        return 3;
+    }
+
+    private String normalizarSabor(String flavor) {
+        return flavor == null ? "" : flavor.trim().toLowerCase();
+    }
+
+    private double obtenerBolasEstimadas(CylinderInventory inventory) {
+        if (inventory.getCylinder() == null
+                || inventory.getCylinder().getEstimatedBalls() == null) {
+            return 0;
+        }
+        return inventory.getCylinder().getEstimatedBalls();
+    }
+
+    private SaleFlavorSelection registrarConsumoSeleccion(
+            SaleItem item,
+            CylinderInventory inventory,
+            int balls
+    ) {
+        SaleFlavorSelection flavorSelection = new SaleFlavorSelection();
+        flavorSelection.setSaleItem(item);
+        flavorSelection.setCylinder(inventory.getCylinder());
+        flavorSelection.setCylinderInventoryId(inventory.getId());
+        flavorSelection.setBalls(balls);
+        item.getFlavorSelections().add(flavorSelection);
+        return flavorSelection;
+    }
+
     private void restoreCylinderInventory(CylinderInventory inventory, Integer balls) {
 
         double estimatedBalls = inventory.getCylinder().getEstimatedBalls();
@@ -431,7 +613,8 @@ public class SaleServiceImp implements SaleService {
                     );
                 }
 
-                // Descontar bolas de cada cilindro
+                // Descontar bolas de cada cilindro, usando primero la fracción
+                // disponible y continuando en el siguiente cilindro del mismo sabor.
                 for (BallSelection selection : item.getBallSelections()) {
 
                     CylinderInventory cylinderInventory =
@@ -449,33 +632,7 @@ public class SaleServiceImp implements SaleService {
                         );
                     }
 
-                    SaleFlavorSelection flavorSelection = new SaleFlavorSelection();
-
-                    flavorSelection.setSaleItem(item);
-                    flavorSelection.setCylinder(cylinderInventory.getCylinder());
-                    flavorSelection.setCylinderInventoryId(cylinderInventory.getId());
-                    flavorSelection.setBalls(selection.getBalls());
-
-                    item.getFlavorSelections().add(flavorSelection);
-
-                    int bolasConsumidas = selection.getBalls();
-
-                    double fraccionConsumida = (double) bolasConsumidas
-                            / (double) cylinderInventory.getCylinder().getEstimatedBalls();
-
-                    double nuevaFraccion = cylinderInventory.getFraction()
-                            - fraccionConsumida;
-
-                    cylinderInventory.setFraction(Math.max(0, nuevaFraccion));
-
-                    if (nuevaFraccion <= 0) {
-                        cylinderInventory.setStatus(Status.CYLINDER_VACIO);
-
-                    } else if (cylinderInventory.getStatus() == Status.CYLINDER_LLENO) {
-                        cylinderInventory.setStatus(Status.CYLINDER_EN_USO);
-                    }
-
-                    cylinderInventoryRepository.save(cylinderInventory);
+                    consumirBolasCilindro(item, cylinderInventory, selection.getBalls(), branch);
                 }
 
                 // ==========================================

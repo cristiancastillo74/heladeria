@@ -129,7 +129,8 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggle
       { label: 'Tendencia de ventas', to: '/reports/sales/trend', show: hasPermission('menu.reports.sales-trend') },
       { label: 'Balance Mensual', to: '/reports/balance', show: hasPermission('menu.reports.balance') },
       { label: 'Inventario de Productos', to: '/reports/products', show: hasPermission('menu.reports.inventory-products') },
-      { label: 'Inventario de Helados', to: '/reports/cylinders', show: hasPermission('menu.reports.inventory-cylinders') }
+      { label: 'Inventario de Helados', to: '/reports/cylinders', show: hasPermission('menu.reports.inventory-cylinders') },
+      { label: 'Bolas por cilindro', to: '/reports/cylinder-balls', show: hasPermission('menu.reports.cylinder-balls') }
     ].filter((child) => child.show);
 
     if (hasPermission('menu.reports') && reportChildren.length > 0) {

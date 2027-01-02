@@ -225,4 +225,23 @@ public interface SaleItemRepository extends JpaRepository<SaleItem, Long> {
             @Param("userId") Long userId,
             Pageable pageable
     );
+
+    @Query("""
+        SELECT selection.cylinderInventoryId,
+               COALESCE(SUM(selection.balls), 0),
+               COUNT(DISTINCT sale.id)
+        FROM SaleFlavorSelection selection
+        JOIN selection.saleItem item
+        JOIN item.sale sale
+        WHERE selection.cylinderInventoryId IS NOT NULL
+        AND (:startDate IS NULL OR sale.createdAt >= :startDate)
+        AND (:endDate IS NULL OR sale.createdAt < :endDate)
+        AND (:branchId IS NULL OR sale.branch.id = :branchId)
+        GROUP BY selection.cylinderInventoryId
+    """)
+    List<Object[]> getCylinderBallsAggregates(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("branchId") Long branchId
+    );
 }

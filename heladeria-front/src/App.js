@@ -19,6 +19,7 @@ import SalesTrendReport from './pages/SalesTrendReport';
 import BalanceReport from './pages/BalanceReport';
 import ProductReport from './pages/ProductReport';
 import CylinderReport from './pages/CyliderReport';
+import CylinderBallsReport from './pages/CylinderBallsReport';
 import Login from './pages/Login';
 import Users from './pages/Users';
 import Roles from './pages/Roles';
@@ -66,6 +67,7 @@ const firstAccessibleRoute = (hasPermission) => {
     ['screen.reports.balance', '/reports/balance'],
     ['screen.reports.inventory-products', '/reports/products'],
     ['screen.reports.inventory-cylinders', '/reports/cylinders'],
+    ['screen.reports.cylinder-balls', '/reports/cylinder-balls'],
     ['screen.reports.orders.products', '/reports/orders/products'],
     ['screen.reports.orders.ice-creams', '/reports/orders/ice-creams'],
     ['screen.reports.orders.overview', '/reports/orders']
@@ -92,7 +94,7 @@ function NoAccess() {
     'screen.cylinder-inventory', 'screen.product-inventory', 'screen.cylinders', 'screen.products',
     'screen.users', 'screen.roles', 'screen.settings', 'screen.reports.sales',
     'screen.reports.sales-trend', 'screen.reports.balance', 'screen.reports.inventory-products',
-    'screen.reports.inventory-cylinders', 'screen.reports.orders.products',
+    'screen.reports.inventory-cylinders', 'screen.reports.cylinder-balls', 'screen.reports.orders.products',
     'screen.reports.orders.ice-creams', 'screen.reports.orders.overview'
   );
   return (
@@ -133,6 +135,7 @@ function App() {
                 <Route path="/reports/balance" element={<PermissionRoute permission="screen.reports.balance"><BalanceReport /></PermissionRoute>} />
                 <Route path="/reports/products" element={<PermissionRoute permission="screen.reports.inventory-products"><ProductReport /></PermissionRoute>} />
                 <Route path="/reports/cylinders" element={<PermissionRoute permission="screen.reports.inventory-cylinders"><CylinderReport /></PermissionRoute>} />
+                <Route path="/reports/cylinder-balls" element={<PermissionRoute permission="screen.reports.cylinder-balls"><CylinderBallsReport /></PermissionRoute>} />
                 <Route path="/reports/orders/products" element={<PermissionRoute permission="screen.reports.orders.products"><PurchaseOrderReport type="PRODUCT" /></PermissionRoute>} />
                 <Route path="/reports/orders/ice-creams" element={<PermissionRoute permission="screen.reports.orders.ice-creams"><PurchaseOrderReport type="ICE_CREAM" /></PermissionRoute>} />
                 <Route path="/reports/orders" element={<PermissionRoute permission="screen.reports.orders.overview"><PurchaseOrdersOverview /></PermissionRoute>} />

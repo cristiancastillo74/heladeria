@@ -39,6 +39,7 @@ public final class PermissionCatalog {
         menu(d, "menu.reports.balance", "Balance mensual (menú)");
         menu(d, "menu.reports.inventory-products", "Inventario de productos - reporte (menú)");
         menu(d, "menu.reports.inventory-cylinders", "Inventario de helados - reporte (menú)");
+        menu(d, "menu.reports.cylinder-balls", "Bolas por cilindro (menú)");
         menu(d, "menu.reports.orders.products", "Pedido de productos (menú)");
         menu(d, "menu.reports.orders.ice-creams", "Pedido de helados (menú)");
         menu(d, "menu.reports.orders.overview", "Consulta de pedidos (menú)");
@@ -63,6 +64,7 @@ public final class PermissionCatalog {
         screen(d, "screen.reports.balance", "Pantalla Balance mensual");
         screen(d, "screen.reports.inventory-products", "Pantalla Reporte de inventario de productos");
         screen(d, "screen.reports.inventory-cylinders", "Pantalla Reporte de inventario de helados");
+        screen(d, "screen.reports.cylinder-balls", "Pantalla Reporte de bolas por cilindro");
         screen(d, "screen.reports.orders.products", "Pantalla Pedido de productos");
         screen(d, "screen.reports.orders.ice-creams", "Pantalla Pedido de helados");
         screen(d, "screen.reports.orders.overview", "Pantalla Consulta de pedidos");
@@ -118,6 +120,7 @@ public final class PermissionCatalog {
         add(d, "reports.balance.view", "Balance mensual", "Reportería", "Consultar reporte de balance");
         add(d, "reports.inventory-products.view", "Reporte de inventario de productos", "Reportería", "Consultar reporte de inventario de productos");
         add(d, "reports.inventory-cylinders.view", "Reporte de inventario de helados", "Reportería", "Consultar reporte de inventario de helados");
+        add(d, "reports.cylinder-balls.view", "Reporte de bolas por cilindro", "Reportería", "Consultar bolas vendidas por cilindro y sabor");
 
         // ===== Pedidos =====
         add(d, "purchase-orders.products.view", "Consultar pedidos de productos", "Pedidos", "Ver pedidos de productos");
