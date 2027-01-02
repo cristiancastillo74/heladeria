@@ -3,6 +3,8 @@ import { deleteCylinder, getCylinder, saveCylinder } from '../services/cylinderS
 import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon, SaveIcon } from '../assets/icons';
 import { matchesText } from '../utils/tableFilters';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 import { useAuth } from '../context/AuthContext';
 
 const Cylinders = () => {
@@ -17,6 +19,8 @@ const Cylinders = () => {
     const [isEditing, setIsEditing]             = useState(false);
     const [currentCylinder, setCurrentCylinder] = useState({flavor:"", estimatedBalls:"", purchasePrice:""});
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+    const [isSaving, runLockedSave]             = useSubmitLock(isEditing ? 'Editando...' : 'Guardando...');
+    const [isDeleting, runLockedDelete]         = useSubmitLock('Eliminando...');
 
     useEffect(() => {
         const fetchCylinders = async () =>{
@@ -46,17 +50,19 @@ const Cylinders = () => {
         document.getElementById("cylinder_modal").showModal();
     };
 
-    const handleSubmit = async (e) =>{
+    const handleSubmit = (e) =>{
         e.preventDefault();
-        try{
-            await saveCylinder(currentCylinder);
-            const updated = await getCylinder();
-            setCylinders(updated);
-            document.getElementById("cylinder_modal").close();
-            setCurrentCylinder({flavor:"", estimatedBalls:"", purchasePrice:""});
-        }catch(err){
-            console.log("error",err);
-        }
+        return runLockedSave(async () => {
+            try{
+                await saveCylinder(currentCylinder);
+                const updated = await getCylinder();
+                setCylinders(updated);
+                document.getElementById("cylinder_modal").close();
+                setCurrentCylinder({flavor:"", estimatedBalls:"", purchasePrice:""});
+            }catch(err){
+                console.log("error",err);
+            }
+        });
     };
 
     const openConfirmDelete = (id) => {
@@ -64,7 +70,7 @@ const Cylinders = () => {
         document.getElementById("delete_modal").showModal();
     }
 
-    const confirmDelete = async () => {
+    const confirmDelete = () => runLockedDelete(async () => {
           try {
             await deleteCylinder(confirmDeleteId);
             const updated = await getCylinder();
@@ -74,7 +80,7 @@ const Cylinders = () => {
           } catch (err) {
             console.error("Error al eliminar cylinder:", err);
           }
-        };
+        });
 
     const filteredCylinders = useMemo(
         () => cylinders.filter((cylinder) => matchesText(cylinder.flavor, filters.flavor)),
@@ -259,8 +265,11 @@ return (
             <button
               type="submit"
               className="btn btn-success w-full sm:w-auto"
+              disabled={isSaving}
+              aria-busy={isSaving}
             >
-              {isEditing ? "Actualizar" : "Guardar"}
+              {isSaving && <ButtonSpinner />}
+              {isSaving ? "Guardando..." : isEditing ? "Actualizar" : "Guardar"}
             </button>
           </div>
         </form>
@@ -293,8 +302,11 @@ return (
           <button
             className="btn btn-error w-full sm:w-auto"
             onClick={confirmDelete}
+            disabled={isDeleting}
+            aria-busy={isDeleting}
           >
-            Eliminar
+            {isDeleting && <ButtonSpinner />}
+            {isDeleting ? "Eliminando..." : "Eliminar"}
           </button>
         </div>
       </div>

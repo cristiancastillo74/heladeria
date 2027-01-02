@@ -6,6 +6,8 @@ import AuditLogButton from '../component/AuditLogButton';
 import { useAuth } from '../context/AuthContext';
 import { matchesNumber, matchesOption, matchesText } from '../utils/tableFilters';
 import { EXPENSE_CLASSIFICATIONS, expenseClassificationLabel } from '../utils/expenseClassifications';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 
 const getTodayForInput = () => {
   const today = new Date();
@@ -42,6 +44,8 @@ const Expenses = () => {
     const [currentExpense, setCurrentExpense]           = useState({descripcion:'', amount:0, typeExpense:'', classification:'', user:null, branch:null});
     const [isEditing, setIsEditing]                     = useState(false);
     const [saveError, setSaveError]                     = useState('');
+    const [isSaving, runLockedSave]                     = useSubmitLock(isEditing ? 'Editando...' : 'Guardando...');
+    const [isDeleting, runLockedDelete]                 = useSubmitLock('Eliminando...');
     const { currentUser, activeBranch, activeBranchId, isGlobalAdmin, hasPermission } = useAuth();
     const canCreate = hasPermission('expenses.create');
     const canUpdate = hasPermission('expenses.update');
@@ -181,37 +185,39 @@ const Expenses = () => {
         document.getElementById('save_modal').showModal();
       };
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = (e) => {
         e.preventDefault();
-        setSaveError('');
-        try{
-          const branchForExpense = currentExpense.id ? currentExpense.branch : activeBranch;
-          if (!branchForExpense?.id) {
-            setSaveError('Selecciona una sucursal de trabajo en la barra superior.');
-            return;
-          }
-            const expenseToSave = {
-                ...(currentExpense.id ? { id: currentExpense.id } : {}),
-                descripcion: currentExpense.descripcion.trim(),
-                amount: Number(currentExpense.amount),
-                typeExpense: currentExpense.typeExpense,
-                classification: currentExpense.classification || null,
-                ...(canSetExpenseDate ? { expenseDate: currentExpense.expenseDate } : {}),
-                user: currentUser ? { idUser: currentUser.id } : null,
-                branch: { id: Number(branchForExpense.id) }
-            };
-            await saveExpense(expenseToSave);
-            const update = await getExpenses();
-            setExpense(update);
-            document.getElementById('save_modal').close();
-            setCurrentExpense({descripcion:'', amount:'', typeExpense:'', classification:'', user: currentUser, branch: activeBranch});
-        }catch(error){
-            console.error('Error al registrar gasto:', error.response?.data || error.message);
-            const responseMessage = error.response?.data;
-            setSaveError(typeof responseMessage === 'string'
-                ? responseMessage
-                : 'No se pudo registrar el gasto. Verifica los datos e inténtalo nuevamente.');
-        }
+        return runLockedSave(async () => {
+            setSaveError('');
+            try{
+              const branchForExpense = currentExpense.id ? currentExpense.branch : activeBranch;
+              if (!branchForExpense?.id) {
+                setSaveError('Selecciona una sucursal de trabajo en la barra superior.');
+                return;
+              }
+                const expenseToSave = {
+                    ...(currentExpense.id ? { id: currentExpense.id } : {}),
+                    descripcion: currentExpense.descripcion.trim(),
+                    amount: Number(currentExpense.amount),
+                    typeExpense: currentExpense.typeExpense,
+                    classification: currentExpense.classification || null,
+                    ...(canSetExpenseDate ? { expenseDate: currentExpense.expenseDate } : {}),
+                    user: currentUser ? { idUser: currentUser.id } : null,
+                    branch: { id: Number(branchForExpense.id) }
+                };
+                await saveExpense(expenseToSave);
+                const update = await getExpenses();
+                setExpense(update);
+                document.getElementById('save_modal').close();
+                setCurrentExpense({descripcion:'', amount:'', typeExpense:'', classification:'', user: currentUser, branch: activeBranch});
+            }catch(error){
+                console.error('Error al registrar gasto:', error.response?.data || error.message);
+                const responseMessage = error.response?.data;
+                setSaveError(typeof responseMessage === 'string'
+                    ? responseMessage
+                    : 'No se pudo registrar el gasto. Verifica los datos e inténtalo nuevamente.');
+            }
+        });
     };
 
     const openDeleteModal = (id, desc) => {
@@ -220,7 +226,7 @@ const Expenses = () => {
         document.getElementById('delete_modal').showModal();
     };
 
-    const confirmDelete = async () => {
+    const confirmDelete = () => runLockedDelete(async () => {
         try{
             await deleteExpense(confirmDeleteId);
             const update = await getExpenses();
@@ -230,7 +236,7 @@ const Expenses = () => {
         }catch(err){
             console.log(err);
         }
-    }
+    })
 
     if(isLoading) return <p className='text-center mt-10'>Cargando Productos..</p>
     if(isError)   return <p className='text-center mt-10 text-red-500'>{isError}</p>
@@ -685,8 +691,11 @@ return (
             <button
               type="submit"
               className="btn btn-success w-full sm:w-auto"
+              disabled={isSaving}
+              aria-busy={isSaving}
             >
-              {isEditing ? 'Actualizar' : 'Registrar'}
+              {isSaving && <ButtonSpinner />}
+              {isSaving ? 'Guardando...' : isEditing ? 'Actualizar' : 'Registrar'}
             </button>
           </div>
         </form>
@@ -721,8 +730,11 @@ return (
           <button
             className="btn btn-error w-full sm:w-auto"
             onClick={confirmDelete}
+            disabled={isDeleting}
+            aria-busy={isDeleting}
           >
-            Eliminar
+            {isDeleting && <ButtonSpinner />}
+            {isDeleting ? 'Eliminando...' : 'Eliminar'}
           </button>
         </div>
       </div>

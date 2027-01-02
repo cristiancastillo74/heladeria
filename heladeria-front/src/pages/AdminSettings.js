@@ -4,9 +4,12 @@ import AuditLogButton from '../component/AuditLogButton';
 import BrandingSettings from '../component/BrandingSettings';
 import PaginatedTable from '../component/PaginatedTable';
 import ProductExtrasSettings from '../component/ProductExtrasSettings';
+import ButtonSpinner from '../component/ButtonSpinner';
 import { showAlert } from '../component/DialogHost';
 import { useAuth } from '../context/AuthContext';
+import { useLoading } from '../context/LoadingContext';
 import { matchesText } from '../utils/tableFilters';
+import useSubmitLock from '../utils/useSubmitLock';
 import {
   branchAdminService,
   categoryAdminService,
@@ -102,6 +105,7 @@ const tableSortConfigs = {
 
 export default function AdminSettings() {
   const { hasPermission } = useAuth();
+  const { runWithLoading } = useLoading();
   const allowedSections = sections.filter((section) =>
     hasPermission(`${sectionPermissions[section.id]}.view`)
   );
@@ -114,7 +118,10 @@ export default function AdminSettings() {
   const [entry, setEntry] = useState(blankEntry);
   const [editingId, setEditingId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSaving, runLockedSave] = useSubmitLock(editingId ? 'Editando...' : 'Guardando...');
+  const [isDeleting, runLockedDelete] = useSubmitLock();
+  const [savingThreshold, runLockedThresholdSave] = useSubmitLock('Guardando...');
+  const [savingThresholdId, setSavingThresholdId] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [thresholdValues, setThresholdValues] = useState({});
@@ -189,35 +196,34 @@ export default function AdminSettings() {
     setError('');
   };
 
-  const saveEntry = async (event) => {
+  const saveEntry = (event) => {
     event.preventDefault();
-    setError('');
-    setSuccess('');
-    setIsSaving(true);
-    const payload = activeSection === 'branches'
-      ? { name: entry.name.trim(), location: entry.location.trim(), phone: entry.phone.trim() }
-      : activeSection === 'cylinderTypes'
-        ? { name: entry.name.trim(), fraction: Number(entry.fraction) }
-        : { name: entry.name.trim() };
+    return runLockedSave(async () => {
+      setError('');
+      setSuccess('');
+      const payload = activeSection === 'branches'
+        ? { name: entry.name.trim(), location: entry.location.trim(), phone: entry.phone.trim() }
+        : activeSection === 'cylinderTypes'
+          ? { name: entry.name.trim(), fraction: Number(entry.fraction) }
+          : { name: entry.name.trim() };
 
-    try {
-      if (editingId) {
-        await services[activeSection].update(editingId, payload);
-        setSuccess('Cambios guardados.');
-      } else {
-        await services[activeSection].create(payload);
-        setSuccess('Registro creado.');
+      try {
+        if (editingId) {
+          await services[activeSection].update(editingId, payload);
+          setSuccess('Cambios guardados.');
+        } else {
+          await services[activeSection].create(payload);
+          setSuccess('Registro creado.');
+        }
+        resetForm();
+        await loadSection(activeSection);
+      } catch (requestError) {
+        setError(requestError.response?.data?.detail || requestError.response?.data?.message || 'No se pudo guardar. Revisa si el nombre ya existe.');
       }
-      resetForm();
-      await loadSection(activeSection);
-    } catch (requestError) {
-      setError(requestError.response?.data?.detail || requestError.response?.data?.message || 'No se pudo guardar. Revisa si el nombre ya existe.');
-    } finally {
-      setIsSaving(false);
-    }
+    });
   };
 
-  const removeEntry = async (item) => {
+  const removeEntry = (item) => runLockedDelete(async () => {
     const confirmed = await showAlert({
       title: 'Confirmar eliminación',
       message: `¿Eliminar "${item.name}"?`,
@@ -227,18 +233,20 @@ export default function AdminSettings() {
       rejectLabel: 'Rechazar'
     });
     if (!confirmed) return;
-    setError('');
-    setSuccess('');
-    try {
-      await services[activeSection].remove(item.id);
-      setSuccess('Registro eliminado.');
-      await loadSection(activeSection);
-    } catch (requestError) {
-      setError(requestError.response?.data?.detail || requestError.response?.data?.message || 'No se pudo eliminar; puede estar en uso.');
-    }
-  };
+    await runWithLoading('Eliminando...', async () => {
+      setError('');
+      setSuccess('');
+      try {
+        await services[activeSection].remove(item.id);
+        setSuccess('Registro eliminado.');
+        await loadSection(activeSection);
+      } catch (requestError) {
+        setError(requestError.response?.data?.detail || requestError.response?.data?.message || 'No se pudo eliminar; puede estar en uso.');
+      }
+    });
+  });
 
-  const saveThreshold = async (item) => {
+  const saveThreshold = (item) => runLockedThresholdSave(async () => {
     setError('');
     setSuccess('');
     const threshold = Number(thresholdValues[item.id] ?? item.threshold);
@@ -252,6 +260,7 @@ export default function AdminSettings() {
       setError('El mínimo de stock debe ser un número entero.');
       return;
     }
+    setSavingThresholdId(item.id);
     try {
       if (activeSection === 'productThresholds') await updateProductInventoryThreshold(item.id, threshold);
       else await updateCylinderInventoryThreshold(item.id, threshold);
@@ -259,8 +268,10 @@ export default function AdminSettings() {
       await loadSection(activeSection);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'No se pudo actualizar el umbral.');
+    } finally {
+      setSavingThresholdId(null);
     }
-  };
+  });
 
   const rows = data[activeSection] || [];
   const isBranchSection = activeSection === 'branches';
@@ -384,8 +395,11 @@ export default function AdminSettings() {
                             type="button"
                             className="btn btn-primary btn-sm"
                             onClick={() => saveThreshold(item)}
+                            disabled={savingThreshold}
+                            aria-busy={savingThresholdId === item.id}
                           >
-                            Guardar
+                            {savingThresholdId === item.id && <ButtonSpinner />}
+                            {savingThresholdId === item.id ? 'Guardando...' : 'Guardar'}
                           </button>
                         )
                       ) : (
@@ -408,6 +422,7 @@ export default function AdminSettings() {
                               title="Eliminar"
                               aria-label="Eliminar"
                               onClick={() => removeEntry(item)}
+                              disabled={isDeleting}
                             >
                               <DeleteIcon className="h-5 w-5" />
                             </button>
@@ -477,8 +492,11 @@ export default function AdminSettings() {
                           type="button"
                           className="btn btn-primary btn-sm"
                           onClick={() => saveThreshold(item)}
+                          disabled={savingThreshold}
+                          aria-busy={savingThresholdId === item.id}
                         >
-                          Guardar
+                          {savingThresholdId === item.id && <ButtonSpinner />}
+                          {savingThresholdId === item.id ? 'Guardando...' : 'Guardar'}
                         </button>
                       )
                     ) : (
@@ -501,6 +519,7 @@ export default function AdminSettings() {
                             title="Eliminar"
                             aria-label="Eliminar"
                             onClick={() => removeEntry(item)}
+                            disabled={isDeleting}
                           >
                             <DeleteIcon className="h-5 w-5" />
                           </button>
@@ -529,8 +548,8 @@ export default function AdminSettings() {
             <input className="input input-bordered w-full" type="number" min="0" max="1" step="0.01" required value={entry.fraction} onChange={(event) => setEntry({ ...entry, fraction: event.target.value })} />
           </label>}
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="submit" className="btn btn-primary" disabled={isSaving}>
-              {!editingId && <AddIcon className="h-4 w-4" />}
+            <button type="submit" className="btn btn-primary" disabled={isSaving} aria-busy={isSaving}>
+              {isSaving ? <ButtonSpinner /> : !editingId && <AddIcon className="h-4 w-4" />}
               {isSaving ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Agregar'}
             </button>
             {editingId && <button type="button" className="btn" onClick={resetForm}>Cancelar</button>}

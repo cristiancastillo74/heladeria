@@ -4,10 +4,13 @@ import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import { PdfIcon } from '../assets/icons';
 import PdfExportDialog from '../component/PdfExportDialog';
+import ButtonSpinner from '../component/ButtonSpinner';
 import { showAlert } from '../component/DialogHost';
+import useSubmitLock from '../utils/useSubmitLock';
 import { API_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
+import { useLoading } from '../context/LoadingContext';
 import { drawPdfSections, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
 import { formatQuantity, formatUnitOfMeasure } from '../utils/reportFormatters';
 import {
@@ -69,6 +72,7 @@ const linkedOrderLabel = (order) => {
 export default function PurchaseOrdersOverview() {
   const { activeBranchId, activeBranch, hasPermission } = useAuth();
   const { branding } = useBranding();
+  const { runWithLoading } = useLoading();
   const [orders, setOrders] = useState([]);
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [selectedPairKey, setSelectedPairKey] = useState(null);
@@ -76,6 +80,7 @@ export default function PurchaseOrdersOverview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [inventoryBusyKey, setInventoryBusyKey] = useState('');
+  const [inventoryActionLocked, runLockedInventoryApply] = useSubmitLock();
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [pdfRequest, setPdfRequest] = useState(null);
   const [pdfColumns, setPdfColumns] = useState(DEFAULT_PDF_COLUMNS);
@@ -314,8 +319,8 @@ export default function PurchaseOrdersOverview() {
     order.type === 'PRODUCT' ? 'product-inventory.update' : 'cylinder-inventory.update'
   );
 
-  const applyOrderToInventory = async (order, item = null) => {
-    if (!order || order.inventoryApplied || inventoryBusyKey) return;
+  const applyOrderToInventory = (order, item = null) => runLockedInventoryApply(async () => {
+    if (!order || order.inventoryApplied) return;
     if (item && item.inventoryApplied) return;
     if (!canApplyInventoryFor(order)) {
       await showAlert({
@@ -344,9 +349,12 @@ export default function PurchaseOrdersOverview() {
     setError('');
     try {
       const payload = item?.lineId ? { itemIds: [item.lineId] } : {};
-      const response = await axios.post(
-        `${API_URL}/api/purchase-orders/${order.type}/${order.id}/inventory`,
-        payload
+      const response = await runWithLoading(
+        'Actualizando inventario...',
+        () => axios.post(
+          `${API_URL}/api/purchase-orders/${order.type}/${order.id}/inventory`,
+          payload
+        )
       );
       const updatedOrder = { ...response.data, type: order.type };
       setOrders((current) => current.map((orderItem) =>
@@ -377,7 +385,7 @@ export default function PurchaseOrdersOverview() {
     } finally {
       setInventoryBusyKey('');
     }
-  };
+  });
 
   return (
     <main className="mx-auto min-w-0 max-w-7xl p-4 md:p-8">
@@ -626,12 +634,13 @@ export default function PurchaseOrdersOverview() {
                                 ) : (
                                   <button
                                     className="btn btn-xs btn-primary whitespace-nowrap"
-                                    disabled={orderBusy || !canApplyInventoryFor(order)}
+                                    disabled={orderBusy || inventoryActionLocked || !canApplyInventoryFor(order)}
                                     title={canApplyInventoryFor(order)
                                       ? `Agregar ${item.name} al inventario`
                                       : 'No tienes permiso para actualizar el inventario'}
                                     onClick={() => applyOrderToInventory(order, item)}
                                   >
+                                    {orderBusy && <ButtonSpinner />}
                                     {orderBusy ? 'Agregando...' : 'Agregar producto'}
                                   </button>
                                 )}
@@ -662,12 +671,13 @@ export default function PurchaseOrdersOverview() {
                       ) : (
                         <button
                           className="btn btn-sm btn-primary"
-                          disabled={orderBusy || !canApplyInventoryFor(order) || pendingCount === 0}
+                          disabled={orderBusy || inventoryActionLocked || !canApplyInventoryFor(order) || pendingCount === 0}
                           title={canApplyInventoryFor(order)
                             ? 'Agregar todas las líneas pendientes de este pedido al inventario'
                             : 'No tienes permiso para actualizar el inventario'}
                           onClick={() => applyOrderToInventory(order)}
                         >
+                          {orderBusy && <ButtonSpinner />}
                           {orderBusy
                             ? 'Agregando...'
                             : pendingCount < (order.items || []).length

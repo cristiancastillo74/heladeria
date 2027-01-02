@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import PaginatedTable from '../component/PaginatedTable';
 import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import { matchesText } from '../utils/tableFilters';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 import {
 	createUser,
 	deleteUser,
@@ -34,7 +36,8 @@ export default function Users() {
 	const [form, setForm] = useState(emptyForm);
 	const [editingUserId, setEditingUserId] = useState(null);
 	const [isLoading, setIsLoading] = useState(true);
-	const [isSaving, setIsSaving] = useState(false);
+	const [isSaving, runLockedSave] = useSubmitLock(editingUserId ? 'Editando...' : 'Guardando...');
+	const [isDeleting, runLockedDelete] = useSubmitLock('Eliminando...');
 	const [error, setError] = useState('');
 	const [formError, setFormError] = useState('');
 	const [success, setSuccess] = useState('');
@@ -124,51 +127,50 @@ export default function Users() {
 		}));
 	};
 
-	const handleSave = async (event) => {
+	const handleSave = (event) => {
 		event.preventDefault();
-		setError('');
-		setFormError('');
-		if (form.roleIds.length === 0) {
-			setFormError('Selecciona al menos un rol.');
-			return;
-		}
-		if (!includesGlobalRole && !form.branchId) {
-			setFormError('Selecciona una sucursal para los roles elegidos.');
-			return;
-		}
-		setIsSaving(true);
-		const userPayload = {
-			firstName: form.firstName,
-			lastName: form.lastName,
-			dui: form.dui,
-			phone: form.phone,
-			address: form.address,
-			salary: form.salary === '' ? null : Number(form.salary),
-			workDays: form.workDays,
-			username: form.username,
-			password: form.password,
-			roleIds: form.roleIds.map(Number),
-			branchId: form.branchId ? Number(form.branchId) : null
-		};
-
-		try {
-			if (editingUserId) {
-				await updateUser(editingUserId, userPayload);
-				setSuccess('Usuario actualizado.');
-			} else {
-				await createUser(userPayload);
-				setSuccess('Usuario creado.');
+		return runLockedSave(async () => {
+			setError('');
+			setFormError('');
+			if (form.roleIds.length === 0) {
+				setFormError('Selecciona al menos un rol.');
+				return;
 			}
-			await loadData();
-			closeForm();
-		} catch (requestError) {
-			setFormError(errorMessage(requestError, 'No se pudo guardar el usuario.'));
-		} finally {
-			setIsSaving(false);
-		}
+			if (!includesGlobalRole && !form.branchId) {
+				setFormError('Selecciona una sucursal para los roles elegidos.');
+				return;
+			}
+			const userPayload = {
+				firstName: form.firstName,
+				lastName: form.lastName,
+				dui: form.dui,
+				phone: form.phone,
+				address: form.address,
+				salary: form.salary === '' ? null : Number(form.salary),
+				workDays: form.workDays,
+				username: form.username,
+				password: form.password,
+				roleIds: form.roleIds.map(Number),
+				branchId: form.branchId ? Number(form.branchId) : null
+			};
+
+			try {
+				if (editingUserId) {
+					await updateUser(editingUserId, userPayload);
+					setSuccess('Usuario actualizado.');
+				} else {
+					await createUser(userPayload);
+					setSuccess('Usuario creado.');
+				}
+				await loadData();
+				closeForm();
+			} catch (requestError) {
+				setFormError(errorMessage(requestError, 'No se pudo guardar el usuario.'));
+			}
+		});
 	};
 
-	const handleDelete = async () => {
+	const handleDelete = () => runLockedDelete(async () => {
 		if (!pendingDelete) return;
 		setError('');
 		try {
@@ -180,7 +182,7 @@ export default function Users() {
 			setError(errorMessage(requestError, 'No se pudo eliminar el usuario.'));
 			setPendingDelete(null);
 		}
-	};
+	});
 
 	if (isLoading) return <p className="p-8 text-center">Cargando usuarios...</p>;
 
@@ -370,7 +372,10 @@ export default function Users() {
 						{formError && <p className="text-sm text-error sm:col-span-2" role="alert">{formError}</p>}
 						<div className="modal-action sm:col-span-2">
 							<button type="button" className="btn" onClick={closeForm}>Cancelar</button>
-							<button type="submit" className="btn btn-primary" disabled={isSaving}>{isSaving ? 'Guardando...' : 'Guardar usuario'}</button>
+							<button type="submit" className="btn btn-primary" disabled={isSaving} aria-busy={isSaving}>
+								{isSaving && <ButtonSpinner />}
+								{isSaving ? 'Guardando...' : 'Guardar usuario'}
+							</button>
 						</div>
 					</form>
 				</div>
@@ -384,7 +389,10 @@ export default function Users() {
 						<p className="py-4">¿Eliminar la cuenta de <strong>{pendingDelete.username}</strong>? Esta acción no se puede deshacer.</p>
 						<div className="modal-action">
 							<button className="btn" onClick={() => setPendingDelete(null)}>Cancelar</button>
-							<button className="btn btn-error" onClick={handleDelete}>Eliminar</button>
+							<button className="btn btn-error" onClick={handleDelete} disabled={isDeleting} aria-busy={isDeleting}>
+								{isDeleting && <ButtonSpinner />}
+								{isDeleting ? 'Eliminando...' : 'Eliminar'}
+							</button>
 						</div>
 					</div>
 					<button className="modal-backdrop" aria-label="Cerrar confirmación" onClick={() => setPendingDelete(null)} />

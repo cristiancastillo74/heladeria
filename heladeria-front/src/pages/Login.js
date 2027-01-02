@@ -4,6 +4,8 @@ import { showAlert } from '../component/DialogHost';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
 import { brandImageSource, DEFAULT_LOGO_URL } from '../utils/branding';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 import './Login.css';
 
 export default function Login() {
@@ -14,24 +16,23 @@ export default function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitting, runLockedSubmit] = useSubmitLock('Ingresando...');
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault();
-    setError('');
-    setIsSubmitting(true);
+    return runLockedSubmit(async () => {
+      setError('');
 
-    try {
-      await login(username, password);
-      navigate(location.state?.from?.pathname || '/', { replace: true });
-    } catch (requestError) {
-      const responseMessage = requestError.response?.data;
-      setError(typeof responseMessage === 'string'
-        ? responseMessage
-        : 'No se pudo iniciar sesión. Revisa tus credenciales o la conexión.');
-    } finally {
-      setIsSubmitting(false);
-    }
+      try {
+        await login(username, password);
+        navigate(location.state?.from?.pathname || '/', { replace: true });
+      } catch (requestError) {
+        const responseMessage = requestError.response?.data;
+        setError(typeof responseMessage === 'string'
+          ? responseMessage
+          : 'No se pudo iniciar sesión. Revisa tus credenciales o la conexión.');
+      }
+    });
   };
 
   const handleForgotPassword = () => {
@@ -87,7 +88,8 @@ export default function Login() {
 
             {error && <p className="login-error" role="alert">{error}</p>}
 
-            <button type="submit" className="login-submit" disabled={isSubmitting}>
+            <button type="submit" className="login-submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+              {isSubmitting && <ButtonSpinner />}
               {isSubmitting ? 'Ingresando...' : 'Entrar'}
             </button>
 

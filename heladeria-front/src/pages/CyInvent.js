@@ -9,6 +9,8 @@ import { getCylinder } from '../services/cylinderService';
 import { useAuth } from '../context/AuthContext';
 import { getCylinderTypes } from '../services/adminConfigService';
 import { matchesNumber, matchesOption, matchesText } from '../utils/tableFilters';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 
 const isCylinderEmpty = (item) =>
   item?.status === 'CYLINDER_VACIO' || Number(item?.fraction || 0) <= 0;
@@ -33,6 +35,8 @@ const CyInvent = () => {
   const canDelete = hasPermission('cylinder-inventory.delete');
   const canViewReport = hasPermission('screen.reports.inventory-cylinders');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [isSaving, runLockedSave] = useSubmitLock(isEditing ? 'Editando...' : 'Guardando...');
+  const [isDeleting, runLockedDelete] = useSubmitLock('Eliminando...');
   const [filters, setFilters] = useState({ flavor: '', status: '', usage: '' });
   const [activeTab, setActiveTab] = useState('active');
   const [showAllSummary, setShowAllSummary] = useState(false);
@@ -112,36 +116,38 @@ const CyInvent = () => {
     document.getElementById('delete_modal').showModal();
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
-    const branchForInventory = currentCyInvent.id ? currentCyInvent.branch : activeBranch;
-    if (!currentCyInvent.cylinder?.id || !branchForInventory?.id) return;
-    try {
-      const inventoryToSave = {
-        ...(currentCyInvent.id ? { id: currentCyInvent.id } : {}),
-        cylinder: { id: currentCyInvent.cylinder.id },
-        branch: { id: Number(branchForInventory.id) },
-        user: currentUser ? { idUser: currentUser.id } : null,
-        status: currentCyInvent.status,
-        fraction: Number(currentCyInvent.fraction)
-      };
-      await saveInvent(inventoryToSave);
-      const updated = await getCyInvent();
-      setCyInvents(updated);
-      if (!isCylinderEmpty({
-        status: currentCyInvent.status,
-        fraction: currentCyInvent.fraction
-      })) {
-        setActiveTab('active');
+    return runLockedSave(async () => {
+      const branchForInventory = currentCyInvent.id ? currentCyInvent.branch : activeBranch;
+      if (!currentCyInvent.cylinder?.id || !branchForInventory?.id) return;
+      try {
+        const inventoryToSave = {
+          ...(currentCyInvent.id ? { id: currentCyInvent.id } : {}),
+          cylinder: { id: currentCyInvent.cylinder.id },
+          branch: { id: Number(branchForInventory.id) },
+          user: currentUser ? { idUser: currentUser.id } : null,
+          status: currentCyInvent.status,
+          fraction: Number(currentCyInvent.fraction)
+        };
+        await saveInvent(inventoryToSave);
+        const updated = await getCyInvent();
+        setCyInvents(updated);
+        if (!isCylinderEmpty({
+          status: currentCyInvent.status,
+          fraction: currentCyInvent.fraction
+        })) {
+          setActiveTab('active');
+        }
+        document.getElementById('cyInvent_modal').close();
+        setCurrentInvent({ fraction: '', status: '', user: null, branch: null, cylinder: null });
+      } catch (err) {
+        console.error('Error al guardar inventario de cilindro:', err.response?.data || err.message);
       }
-      document.getElementById('cyInvent_modal').close();
-      setCurrentInvent({ fraction: '', status: '', user: null, branch: null, cylinder: null });
-    } catch (err) {
-      console.error('Error al guardar inventario de cilindro:', err.response?.data || err.message);
-    }
+    });
   };
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => runLockedDelete(async () => {
     try {
       await deleteCyInvent(confirmDeleteId);
       const update = await getCyInvent();
@@ -151,7 +157,7 @@ const CyInvent = () => {
     } catch (err) {
       console.error('error al eliminar', err);
     }
-  };
+  });
 
   const visibleCyInvents = useMemo(
     () => cyInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId)),
@@ -689,9 +695,11 @@ const CyInvent = () => {
               <button
                 type="submit"
                 className="btn btn-success w-full sm:w-auto"
+                disabled={isSaving}
+                aria-busy={isSaving}
               >
-                <SaveIcon className="w-5 h-5" />
-                {isEditing ? 'Editar' : 'Guardar'}
+                {isSaving ? <ButtonSpinner /> : <SaveIcon className="w-5 h-5" />}
+                {isSaving ? 'Guardando...' : isEditing ? 'Editar' : 'Guardar'}
               </button>
             </div>
           </form>
@@ -723,8 +731,11 @@ const CyInvent = () => {
             <button
               className="btn btn-error w-full sm:w-auto"
               onClick={confirmDelete}
+              disabled={isDeleting}
+              aria-busy={isDeleting}
             >
-              Eliminar
+              {isDeleting && <ButtonSpinner />}
+              {isDeleting ? 'Eliminando...' : 'Eliminar'}
             </button>
           </div>
         </div>

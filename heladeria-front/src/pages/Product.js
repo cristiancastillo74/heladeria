@@ -6,6 +6,8 @@ import { getProductStatuses } from '../services/adminConfigService';
 import { EditIcon, DeleteIcon, SaveIcon, AddIcon} from '../assets/icons';
 import { matchesOption, matchesText } from '../utils/tableFilters';
 import { useAuth } from '../context/AuthContext';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 
 const Products = () => {
     const { hasPermission } = useAuth();
@@ -22,6 +24,8 @@ const Products = () => {
     const [currentProduct, setCurrentProduct]   = useState({ name: "", code: "", category: "", unitOfMeasure: "unidad", status: "", price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
     const [isEditing, setIsEditing]             = useState(false); // false = crear, true = editar
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+    const [isSaving, runLockedSave]             = useSubmitLock(isEditing ? 'Editando...' : 'Guardando...');
+    const [isDeleting, runLockedDelete]         = useSubmitLock('Eliminando...');
 
 
 
@@ -73,20 +77,22 @@ const Products = () => {
       document.getElementById("product_modal").showModal();
     };
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = (e) => {
       e.preventDefault();
-      try {
-        await saveProduct(currentProduct); // tu backend decide si es update o create según tenga id
-        const updated = await getProducts();
-        setProducts(updated);
-        const isIceCreamProduct = Boolean(currentProduct.isIceCream)
-          || Number(currentProduct.ballsPerUnit || 0) > 0;
-        setActiveTab(isIceCreamProduct ? 'iceCream' : 'others');
-        document.getElementById("product_modal").close();
-        setCurrentProduct({ name: "", code: "", category: "", unitOfMeasure: "unidad", status: productStatuses[0] || 'ACTIVO', price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
-      } catch (err) {
-        console.error("Error al guardar producto:", err);
-      }
+      return runLockedSave(async () => {
+        try {
+          await saveProduct(currentProduct); // tu backend decide si es update o create según tenga id
+          const updated = await getProducts();
+          setProducts(updated);
+          const isIceCreamProduct = Boolean(currentProduct.isIceCream)
+            || Number(currentProduct.ballsPerUnit || 0) > 0;
+          setActiveTab(isIceCreamProduct ? 'iceCream' : 'others');
+          document.getElementById("product_modal").close();
+          setCurrentProduct({ name: "", code: "", category: "", unitOfMeasure: "unidad", status: productStatuses[0] || 'ACTIVO', price: "", purchasePrice: "", isIceCream: false, ballsPerUnit: "" });
+        } catch (err) {
+          console.error("Error al guardar producto:", err);
+        }
+      });
     };
 
     const openConfirmDelete = (id) => {
@@ -94,7 +100,7 @@ const Products = () => {
       document.getElementById("confirm_delete_modal").showModal();
     };
 
-    const confirmDelete = async () => {
+    const confirmDelete = () => runLockedDelete(async () => {
       try {
         await deleteProduct(confirmDeleteId);
         const updated = await getProducts();
@@ -104,7 +110,7 @@ const Products = () => {
       } catch (err) {
         console.error("Error al eliminar producto:", err);
       }
-    };
+    });
 
     const categoryOptions = useMemo(() => {
       const options = new Set(categories.filter(Boolean));
@@ -499,8 +505,14 @@ return (
               Cancelar
             </button>
 
-            <button type="submit" className="btn btn-success w-full sm:w-auto">
-              {isEditing ? "Actualizar" : "Guardar"}
+            <button
+              type="submit"
+              className="btn btn-success w-full sm:w-auto"
+              disabled={isSaving}
+              aria-busy={isSaving}
+            >
+              {isSaving && <ButtonSpinner />}
+              {isSaving ? "Guardando..." : isEditing ? "Actualizar" : "Guardar"}
             </button>
           </div>
         </form>
@@ -532,8 +544,11 @@ return (
           <button
             className="btn btn-error w-full sm:w-auto"
             onClick={confirmDelete}
+            disabled={isDeleting}
+            aria-busy={isDeleting}
           >
-            Eliminar
+            {isDeleting && <ButtonSpinner />}
+            {isDeleting ? "Eliminando..." : "Eliminar"}
           </button>
         </div>
       </div>

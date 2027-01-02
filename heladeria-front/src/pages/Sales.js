@@ -6,8 +6,11 @@ import { getSaleProInvents } from "../services/proInventService";
 import { getProductExtras } from "../services/productExtraService";
 import { useAuth } from "../context/AuthContext";
 import { useBranding } from "../context/BrandingContext";
+import { useLoading } from "../context/LoadingContext";
 import { showAlert, showPrompt } from "../component/DialogHost";
 import PaginatedTable from "../component/PaginatedTable";
+import ButtonSpinner from "../component/ButtonSpinner";
+import useSubmitLock from "../utils/useSubmitLock";
 
 const createSaleTab = (id, branchId = '') => ({
   id,
@@ -103,6 +106,7 @@ const removeWorkspaceTab = (workspace, tabId, branchId) => {
 const Sales = () => {
   const { currentUser, currentBranch, activeBranch, activeBranchId, availableBranches, isGlobalAdmin, hasPermission } = useAuth();
   const { branding } = useBranding();
+  const { runWithLoading } = useLoading();
   const draftStorageKey = getDraftStorageKey(currentUser);
   const [salesWorkspace, setSalesWorkspace] = useState(() => loadWorkspace(draftStorageKey, activeBranchId || ''));
   const activeSale = salesWorkspace.tabs.find((tab) => tab.id === salesWorkspace.activeId);
@@ -120,6 +124,7 @@ const Sales = () => {
   const [saleInfo, setSaleInfo]               = useState(null);
   const [showFlavorModal, setShowFlavorModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [isSavingSale, runLockedSaleSave] = useSubmitLock();
 
   useEffect(() => {
     if (!draftStorageKey) return;
@@ -322,7 +327,7 @@ const Sales = () => {
     }));
   };
 
-  const handleSaveSale = async () => {
+  const handleSaveSale = () => runLockedSaleSave(async () => {
     try {
       if (isGlobalAdmin && !selectedBranchId) {
         await showAlert({
@@ -398,7 +403,10 @@ const Sales = () => {
         });
         return;
       }
-      const response = await saveSales(salePayload, isGlobalAdmin ? branchId : undefined);
+      const response = await runWithLoading(
+        'Guardando...',
+        () => saveSales(salePayload, isGlobalAdmin ? branchId : undefined)
+      );
       console.log("Venta guardada:", response);
 
       const saleTotal = Number(response.totalAmount ?? calculateTotal());
@@ -420,7 +428,7 @@ const Sales = () => {
         variant: 'error'
       });
     }
-  };
+  });
 
   if(loading) return <p className='text-center mt-10'>Cargando Productos..</p>
   if(error)   return <p className='text-center mt-10 text-red-500'>{error}</p>
@@ -686,10 +694,18 @@ const Sales = () => {
 
         {hasPermission('sales.create') && (
           <button
+            type="button"
             className="btn btn-primary rounded-lg px-6"
             onClick={handleSaveSale}
+            disabled={isSavingSale}
+            aria-busy={isSavingSale}
           >
-            Guardar Venta
+            {isSavingSale ? (
+              <>
+                <ButtonSpinner />
+                Guardando...
+              </>
+            ) : 'Guardar Venta'}
           </button>
         )}
       </div>

@@ -7,6 +7,8 @@ import { DeleteIcon, EditIcon, ExcelIcon, PdfIcon } from '../assets/icons';
 import { API_URL } from '../config/api';
 import AuditLogButton from '../component/AuditLogButton';
 import PdfExportDialog from '../component/PdfExportDialog';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 import { useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
 import { drawPdfSections, drawReportFooter, drawReportHeader } from '../utils/pdfReport';
@@ -106,7 +108,7 @@ export default function PurchaseOrderReport({ type }) {
   const [linkedOrderFallback, setLinkedOrderFallback] = useState(null);
   const [includePrices, setIncludePrices] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saving, runLockedSaveOrder] = useSubmitLock(currentOrderId ? 'Editando...' : 'Guardando...');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [candidateSort, setCandidateSort] = useState({ key: 'currentStock', direction: 'asc' });
@@ -350,7 +352,7 @@ export default function PurchaseOrderReport({ type }) {
     }
   };
 
-  const saveOrder = async () => {
+  const saveOrder = () => runLockedSaveOrder(async () => {
     setError('');
     setNotice('');
     if (!canSaveCurrentOrder) {
@@ -383,7 +385,6 @@ export default function PurchaseOrderReport({ type }) {
       linkedOrderId: linkedOrderId ? Number(linkedOrderId) : null
     };
 
-    setSaving(true);
     try {
       const response = currentOrderId
         ? await axios.put(`${API_URL}/api/purchase-orders/${type}/${currentOrderId}`, payload)
@@ -403,10 +404,8 @@ export default function PurchaseOrderReport({ type }) {
       if (canLoadCandidates) loadLinkOptions(branchId).catch(() => {});
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'No se pudo guardar el reporte.');
-    } finally {
-      setSaving(false);
     }
-  };
+  });
 
   const exportRows = () => {
     const headers = ['Artículo', 'Existencia', 'Cantidad a pedir', 'Unidad de medida'];
@@ -541,7 +540,10 @@ export default function PurchaseOrderReport({ type }) {
           <button className="btn btn-outline btn-error" onClick={openPdfDialog}><PdfIcon className="h-5 w-5" />PDF</button>
           <button className="btn btn-outline btn-success" onClick={exportExcel}><ExcelIcon className="h-5 w-5" />Excel</button>
           {canSaveCurrentOrder && (
-            <button className="btn btn-primary" onClick={saveOrder} disabled={saving}>{saving ? 'Guardando...' : currentOrderId ? 'Guardar cambios' : 'Guardar reporte'}</button>
+            <button className="btn btn-primary" onClick={saveOrder} disabled={saving} aria-busy={saving}>
+              {saving && <ButtonSpinner />}
+              {saving ? 'Guardando...' : currentOrderId ? 'Guardar cambios' : 'Guardar reporte'}
+            </button>
           )}
         </div>
       </header>

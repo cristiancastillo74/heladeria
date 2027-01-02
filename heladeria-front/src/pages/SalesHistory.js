@@ -7,6 +7,8 @@ import { deleteSale, getSalesHistory, getSalesStats } from '../services/saleServ
 import { API_URL } from '../config/api';
 import AuditLogButton from '../component/AuditLogButton';
 import PaginatedTable from '../component/PaginatedTable';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 
 const currency = (amount) => `$${Number(amount || 0).toFixed(2)}`;
 const dateTime = (value) => value ? new Date(value).toLocaleString('es-SV') : '—';
@@ -61,7 +63,8 @@ export default function SalesHistory() {
   const [editDate, setEditDate] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [saving, runLockedSavePayment] = useSubmitLock('Editando...');
+  const [deleting, runLockedDelete] = useSubmitLock('Eliminando...');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [filters, setFilters] = useState({ date: '', username: '', cardPayment: '' });
@@ -249,71 +252,68 @@ export default function SalesHistory() {
     );
   };
 
-  const savePayment = async (event) => {
+  const savePayment = (event) => {
     event.preventDefault();
 
     if (!editingSale) return;
 
-    setSaving(true);
-    setError('');
+    return runLockedSavePayment(async () => {
+      setError('');
 
-    try {
-      if (editItems.length === 0) {
-        setError(
-          'La venta debe conservar al menos un artículo. Usa Eliminar venta si deseas anularla.'
-        );
-        setSaving(false);
-        return;
-      }
-
-      if (!editDate) {
-        setError('Selecciona la fecha en que se realizó la venta.');
-        setSaving(false);
-        return;
-      }
-
-      const corrected = await axios.put(
-        `${API_URL}/helados/sale/${editingSale.id}`,
-        {
-          ...(cardPayment ? {} : { paymentAmount: Number(paymentAmount) }),
-          cardPayment,
-          createdAt: combineSaleDate(editingSale.createdAt, editDate),
-          items: editItems.map((item) => ({
-            product: { id: item.productId },
-            quantity: Number(item.quantity),
-            ignorePrice: item.ignorePrice,
-            ...(item.iceCream
-              ? {
-                  ballSelections: item.flavors.map((flavor) => ({
-                    cylinderId: flavor.cylinderInventoryId ?? flavor.cylinderId,
-                    balls: Number(flavor.balls)
-                  }))
-                }
-              : {})
-          }))
+      try {
+        if (editItems.length === 0) {
+          setError(
+            'La venta debe conservar al menos un artículo. Usa Eliminar venta si deseas anularla.'
+          );
+          return;
         }
-      );
 
-      setEditingSale(null);
-      setNotice('Venta corregida correctamente.');
+        if (!editDate) {
+          setError('Selecciona la fecha en que se realizó la venta.');
+          return;
+        }
 
-      if (selectedSale?.id === corrected.data.id) {
-        setSelectedSale(corrected.data);
+        const corrected = await axios.put(
+          `${API_URL}/helados/sale/${editingSale.id}`,
+          {
+            ...(cardPayment ? {} : { paymentAmount: Number(paymentAmount) }),
+            cardPayment,
+            createdAt: combineSaleDate(editingSale.createdAt, editDate),
+            items: editItems.map((item) => ({
+              product: { id: item.productId },
+              quantity: Number(item.quantity),
+              ignorePrice: item.ignorePrice,
+              ...(item.iceCream
+                ? {
+                    ballSelections: item.flavors.map((flavor) => ({
+                      cylinderId: flavor.cylinderInventoryId ?? flavor.cylinderId,
+                      balls: Number(flavor.balls)
+                    }))
+                  }
+                : {})
+            }))
+          }
+        );
+
+        setEditingSale(null);
+        setNotice('Venta corregida correctamente.');
+
+        if (selectedSale?.id === corrected.data.id) {
+          setSelectedSale(corrected.data);
+        }
+
+        await loadSales();
+        setStatsRefreshKey((current) => current + 1);
+      } catch (requestError) {
+        setError(
+          requestError.response?.data?.message ||
+          'No se pudo actualizar el pago.'
+        );
       }
-
-      await loadSales();
-      setStatsRefreshKey((current) => current + 1);
-    } catch (requestError) {
-      setError(
-        requestError.response?.data?.message ||
-        'No se pudo actualizar el pago.'
-      );
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => runLockedDelete(async () => {
     if (!pendingDelete) return;
 
     setError('');
@@ -341,7 +341,7 @@ export default function SalesHistory() {
 
       setPendingDelete(null);
     }
-  };
+  });
 
   return (
     <div className="-mx-4 -mt-4 min-h-full w-auto max-w-none overflow-x-hidden bg-base-100 px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-8">
@@ -960,7 +960,9 @@ export default function SalesHistory() {
                 type="submit"
                 className="btn btn-primary"
                 disabled={saving}
+                aria-busy={saving}
               >
+                {saving && <ButtonSpinner />}
                 {saving ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
@@ -998,8 +1000,11 @@ export default function SalesHistory() {
               <button
                 className="btn btn-error"
                 onClick={confirmDelete}
+                disabled={deleting}
+                aria-busy={deleting}
               >
-                Eliminar venta
+                {deleting && <ButtonSpinner />}
+                {deleting ? 'Eliminando...' : 'Eliminar venta'}
               </button>
             </div>
           </div>

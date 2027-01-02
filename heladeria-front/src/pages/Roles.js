@@ -3,6 +3,7 @@ import { AddIcon, DeleteIcon, EditIcon } from '../assets/icons';
 import PaginatedTable from '../component/PaginatedTable';
 import { showAlert } from '../component/DialogHost';
 import { useAuth } from '../context/AuthContext';
+import { useLoading } from '../context/LoadingContext';
 import {
   createRole,
   deleteRole,
@@ -11,6 +12,8 @@ import {
   updateRole
 } from '../services/roleService';
 import { matchesText } from '../utils/tableFilters';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 
 const emptyForm = {
   code: '',
@@ -28,17 +31,19 @@ const errorMessage = (requestError, fallback) => {
 
 export default function Roles() {
   const { hasPermission, isGlobalAdmin } = useAuth();
+  const { runWithLoading } = useLoading();
   const canCreate = hasPermission('roles.create');
   const canUpdate = hasPermission('roles.update');
   const canDelete = hasPermission('roles.delete');
   const [roles, setRoles] = useState([]);
   const [permissions, setPermissions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [formError, setFormError] = useState('');
   const [editingRole, setEditingRole] = useState(null);
+  const [saving, runLockedSave] = useSubmitLock(editingRole ? 'Editando...' : 'Guardando...');
+  const [deleting, runLockedDelete] = useSubmitLock();
   const [form, setForm] = useState(emptyForm);
   const [filters, setFilters] = useState({ name: '', code: '', scope: '' });
 
@@ -138,45 +143,44 @@ export default function Roles() {
     });
   };
 
-  const handleSave = async (event) => {
+  const handleSave = (event) => {
     event.preventDefault();
-    setFormError('');
-    setSuccess('');
-    if (!form.name.trim()) {
-      setFormError('El nombre del rol es obligatorio.');
-      return;
-    }
-    const code = form.code.trim().toUpperCase();
-    if (!/^[A-Z][A-Z0-9_]*$/.test(code)) {
-      setFormError('El código debe iniciar con una letra y usar solo mayúsculas, números o guion bajo.');
-      return;
-    }
-    setSaving(true);
-    const payload = {
-      code,
-      name: form.name.trim(),
-      description: form.description.trim() || null,
-      allBranches: Boolean(form.allBranches),
-      permissionCodes: form.permissionCodes
-    };
-    try {
-      if (editingRole) {
-        await updateRole(editingRole.id, payload);
-        setSuccess(`Rol ${payload.name} actualizado.`);
-      } else {
-        await createRole(payload);
-        setSuccess(`Rol ${payload.name} creado.`);
+    return runLockedSave(async () => {
+      setFormError('');
+      setSuccess('');
+      if (!form.name.trim()) {
+        setFormError('El nombre del rol es obligatorio.');
+        return;
       }
-      await loadData();
-      closeForm();
-    } catch (requestError) {
-      setFormError(errorMessage(requestError, 'No se pudo guardar el rol.'));
-    } finally {
-      setSaving(false);
-    }
+      const code = form.code.trim().toUpperCase();
+      if (!/^[A-Z][A-Z0-9_]*$/.test(code)) {
+        setFormError('El código debe iniciar con una letra y usar solo mayúsculas, números o guion bajo.');
+        return;
+      }
+      const payload = {
+        code,
+        name: form.name.trim(),
+        description: form.description.trim() || null,
+        allBranches: Boolean(form.allBranches),
+        permissionCodes: form.permissionCodes
+      };
+      try {
+        if (editingRole) {
+          await updateRole(editingRole.id, payload);
+          setSuccess(`Rol ${payload.name} actualizado.`);
+        } else {
+          await createRole(payload);
+          setSuccess(`Rol ${payload.name} creado.`);
+        }
+        await loadData();
+        closeForm();
+      } catch (requestError) {
+        setFormError(errorMessage(requestError, 'No se pudo guardar el rol.'));
+      }
+    });
   };
 
-  const handleDelete = async (role) => {
+  const handleDelete = (role) => runLockedDelete(async () => {
     const confirmed = await showAlert({
       title: 'Eliminar rol',
       message: `¿Eliminar el rol "${role.name}"? Los usuarios asignados a este rol deben reasignarse antes.`,
@@ -186,16 +190,18 @@ export default function Roles() {
       rejectLabel: 'Cancelar'
     });
     if (!confirmed) return;
-    setError('');
-    setSuccess('');
-    try {
-      await deleteRole(role.id);
-      setSuccess(`Rol ${role.name} eliminado.`);
-      await loadData();
-    } catch (requestError) {
-      setError(errorMessage(requestError, 'No se pudo eliminar el rol.'));
-    }
-  };
+    await runWithLoading('Eliminando...', async () => {
+      setError('');
+      setSuccess('');
+      try {
+        await deleteRole(role.id);
+        setSuccess(`Rol ${role.name} eliminado.`);
+        await loadData();
+      } catch (requestError) {
+        setError(errorMessage(requestError, 'No se pudo eliminar el rol.'));
+      }
+    });
+  });
 
   if (loading) return <p className="p-8 text-center">Cargando roles y permisos...</p>;
 
@@ -283,8 +289,9 @@ export default function Roles() {
                     title="Eliminar rol"
                     aria-label={`Eliminar rol ${role.name}`}
                     onClick={() => handleDelete(role)}
+                    disabled={deleting}
                   >
-                    <DeleteIcon className="h-5 w-5" />
+                    {deleting ? <ButtonSpinner /> : <DeleteIcon className="h-5 w-5" />}
                   </button>
                 )}
               </div>
@@ -327,8 +334,9 @@ export default function Roles() {
                   title="Eliminar rol"
                   aria-label={`Eliminar rol ${role.name}`}
                   onClick={() => handleDelete(role)}
+                  disabled={deleting}
                 >
-                  <DeleteIcon className="h-5 w-5" />
+                  {deleting ? <ButtonSpinner /> : <DeleteIcon className="h-5 w-5" />}
                 </button>
               )}
             </div>
@@ -464,7 +472,8 @@ export default function Roles() {
             {formError && <p className="text-sm text-error" role="alert">{formError}</p>}
             <div className="modal-action">
               <button type="button" className="btn" onClick={closeForm}>Cancelar</button>
-              <button type="submit" className="btn btn-primary" disabled={saving}>
+              <button type="submit" className="btn btn-primary" disabled={saving} aria-busy={saving}>
+                {saving && <ButtonSpinner />}
                 {saving ? 'Guardando...' : 'Guardar rol'}
               </button>
             </div>

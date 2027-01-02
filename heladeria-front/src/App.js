@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import './App.css';
 import Layout from './component/Layout';
 import DialogHost from './component/DialogHost';
+import LoadingOverlay from './component/LoadingOverlay';
+import { LoadingProvider } from './context/LoadingContext';
 import Dashboard from './pages/Dashboard';
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import Products from './pages/Product';
@@ -117,37 +119,40 @@ function App() {
 
   return (
     <BrandingProvider>
-     <AuthProvider>
-      <DialogHost />
-      <Router>
-        <Routes>
-          <Route path="/login" element={<LoginRoute />} />
-          <Route element={<ProtectedLayout />}>
-            <Route path="/" element={<HomeRoute />} />
-            <Route path="/reports/sales" element={<PermissionRoute permission="screen.reports.sales"><SalesReport /></PermissionRoute>} />
-            <Route path="/reports/sales/trend" element={<PermissionRoute permission="screen.reports.sales-trend"><SalesTrendReport /></PermissionRoute>} />
-            <Route path="/reports/balance" element={<PermissionRoute permission="screen.reports.balance"><BalanceReport /></PermissionRoute>} />
-            <Route path="/reports/products" element={<PermissionRoute permission="screen.reports.inventory-products"><ProductReport /></PermissionRoute>} />
-            <Route path="/reports/cylinders" element={<PermissionRoute permission="screen.reports.inventory-cylinders"><CylinderReport /></PermissionRoute>} />
-            <Route path="/reports/orders/products" element={<PermissionRoute permission="screen.reports.orders.products"><PurchaseOrderReport type="PRODUCT" /></PermissionRoute>} />
-            <Route path="/reports/orders/ice-creams" element={<PermissionRoute permission="screen.reports.orders.ice-creams"><PurchaseOrderReport type="ICE_CREAM" /></PermissionRoute>} />
-            <Route path="/reports/orders" element={<PermissionRoute permission="screen.reports.orders.overview"><PurchaseOrdersOverview /></PermissionRoute>} />
-            <Route path="/expenses" element={<PermissionRoute permission="screen.expenses"><Expenses /></PermissionRoute>} />
-            <Route path="/cylinder" element={<PermissionRoute permission="screen.cylinders"><Cylinders /></PermissionRoute>} />
-            <Route path="/product" element={<PermissionRoute permission="screen.products"><Products /></PermissionRoute>} />
-            <Route path="/cyInvent" element={<PermissionRoute permission="screen.cylinder-inventory"><CyInvent /></PermissionRoute>} />
-            <Route path="/proInvent" element={<PermissionRoute permission="screen.product-inventory"><ProInvent /></PermissionRoute>} />
-            <Route path="/sales" element={<PermissionRoute permission="screen.sales.create"><Sales /></PermissionRoute>} />
-            <Route path="/sales/history" element={<PermissionRoute permission="screen.sales.history"><SalesHistory /></PermissionRoute>} />
-            <Route path="/users" element={<PermissionRoute permission="screen.users"><Users /></PermissionRoute>} />
-            <Route path="/roles" element={<PermissionRoute permission="screen.roles"><Roles /></PermissionRoute>} />
-            <Route path="/admin/configuration" element={<PermissionRoute permission="screen.settings"><AdminSettings /></PermissionRoute>} />
-            <Route path="/sin-acceso" element={<NoAccess />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
-      </Router>
-     </AuthProvider>
+      <LoadingProvider>
+        <AuthProvider>
+          <DialogHost />
+          <LoadingOverlay />
+          <Router>
+            <Routes>
+              <Route path="/login" element={<LoginRoute />} />
+              <Route element={<ProtectedLayout />}>
+                <Route path="/" element={<HomeRoute />} />
+                <Route path="/reports/sales" element={<PermissionRoute permission="screen.reports.sales"><SalesReport /></PermissionRoute>} />
+                <Route path="/reports/sales/trend" element={<PermissionRoute permission="screen.reports.sales-trend"><SalesTrendReport /></PermissionRoute>} />
+                <Route path="/reports/balance" element={<PermissionRoute permission="screen.reports.balance"><BalanceReport /></PermissionRoute>} />
+                <Route path="/reports/products" element={<PermissionRoute permission="screen.reports.inventory-products"><ProductReport /></PermissionRoute>} />
+                <Route path="/reports/cylinders" element={<PermissionRoute permission="screen.reports.inventory-cylinders"><CylinderReport /></PermissionRoute>} />
+                <Route path="/reports/orders/products" element={<PermissionRoute permission="screen.reports.orders.products"><PurchaseOrderReport type="PRODUCT" /></PermissionRoute>} />
+                <Route path="/reports/orders/ice-creams" element={<PermissionRoute permission="screen.reports.orders.ice-creams"><PurchaseOrderReport type="ICE_CREAM" /></PermissionRoute>} />
+                <Route path="/reports/orders" element={<PermissionRoute permission="screen.reports.orders.overview"><PurchaseOrdersOverview /></PermissionRoute>} />
+                <Route path="/expenses" element={<PermissionRoute permission="screen.expenses"><Expenses /></PermissionRoute>} />
+                <Route path="/cylinder" element={<PermissionRoute permission="screen.cylinders"><Cylinders /></PermissionRoute>} />
+                <Route path="/product" element={<PermissionRoute permission="screen.products"><Products /></PermissionRoute>} />
+                <Route path="/cyInvent" element={<PermissionRoute permission="screen.cylinder-inventory"><CyInvent /></PermissionRoute>} />
+                <Route path="/proInvent" element={<PermissionRoute permission="screen.product-inventory"><ProInvent /></PermissionRoute>} />
+                <Route path="/sales" element={<PermissionRoute permission="screen.sales.create"><Sales /></PermissionRoute>} />
+                <Route path="/sales/history" element={<PermissionRoute permission="screen.sales.history"><SalesHistory /></PermissionRoute>} />
+                <Route path="/users" element={<PermissionRoute permission="screen.users"><Users /></PermissionRoute>} />
+                <Route path="/roles" element={<PermissionRoute permission="screen.roles"><Roles /></PermissionRoute>} />
+                <Route path="/admin/configuration" element={<PermissionRoute permission="screen.settings"><AdminSettings /></PermissionRoute>} />
+                <Route path="/sin-acceso" element={<NoAccess />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+            </Routes>
+          </Router>
+        </AuthProvider>
+      </LoadingProvider>
     </BrandingProvider>
   );
 }

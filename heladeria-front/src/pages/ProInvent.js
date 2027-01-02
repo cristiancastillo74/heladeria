@@ -7,6 +7,8 @@ import { AddIcon, DeleteIcon, EditIcon, SaveIcon } from '../assets/icons';
 import { getProducts } from '../services/productService';
 import { useAuth } from '../context/AuthContext';
 import { matchesNumber, matchesText } from '../utils/tableFilters';
+import ButtonSpinner from '../component/ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 
 const ProInvent = () => {
 
@@ -23,6 +25,8 @@ const ProInvent = () => {
     const canDelete = hasPermission('product-inventory.delete');
     const canViewReport = hasPermission('screen.reports.inventory-products');
     const [confirmDeleteId, setConfirmDeleteId]         = useState(null);
+    const [isSaving, runLockedSave]                     = useSubmitLock(isEditing ? 'Editando...' : 'Guardando...');
+    const [isDeleting, runLockedDelete]                 = useSubmitLock('Eliminando...');
     const [filters, setFilters]                         = useState({ product: '', stock: '' });
     const [showAllSummary, setShowAllSummary]           = useState(false);
     const [activeTab, setActiveTab]                     = useState('active');
@@ -71,25 +75,27 @@ const ProInvent = () => {
 
     }
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = (e) => {
         e.preventDefault();
-        const branchForInventory = currentProInvent.id ? currentProInvent.branch : activeBranch;
-        if (!currentProInvent.product?.id || !branchForInventory?.id) return;
-        try{
-            await saveProInvent({
-                ...(currentProInvent.id ? { id: currentProInvent.id } : {}),
-                product: { id: currentProInvent.product.id },
-                branch: { id: Number(branchForInventory.id) },
-                stock: Number(currentProInvent.stock)
-            }, !isEditing && addToExisting);
-            const update = await getProInvents();
-            setProInvents(update);
-            if (Number(currentProInvent.stock) > 0) setActiveTab('active');
-            document.getElementById("pro_invent_modal").close();
-            setCurrentProInvent({ product: null, stock: "" ,user:null, branch:null })
-        }catch(err){
-            console.log(err);
-        }
+        return runLockedSave(async () => {
+            const branchForInventory = currentProInvent.id ? currentProInvent.branch : activeBranch;
+            if (!currentProInvent.product?.id || !branchForInventory?.id) return;
+            try{
+                await saveProInvent({
+                    ...(currentProInvent.id ? { id: currentProInvent.id } : {}),
+                    product: { id: currentProInvent.product.id },
+                    branch: { id: Number(branchForInventory.id) },
+                    stock: Number(currentProInvent.stock)
+                }, !isEditing && addToExisting);
+                const update = await getProInvents();
+                setProInvents(update);
+                if (Number(currentProInvent.stock) > 0) setActiveTab('active');
+                document.getElementById("pro_invent_modal").close();
+                setCurrentProInvent({ product: null, stock: "" ,user:null, branch:null })
+            }catch(err){
+                console.log(err);
+            }
+        });
     }
 
     const openDeleteModal = (id) => {
@@ -97,7 +103,7 @@ const ProInvent = () => {
         document.getElementById('delete_modal').showModal();    
     }
 
-    const confirmDelete = async () => {
+    const confirmDelete = () => runLockedDelete(async () => {
         try{
             await deleteProInvent(confirmDeleteId);
             const update = await getProInvents();
@@ -107,7 +113,7 @@ const ProInvent = () => {
         }catch(err){
             console.log(err);
         }
-    }
+    })
 
     const visibleProInvents = useMemo(
       () => proInvents.filter((item) => !activeBranchId || String(item.branch?.id) === String(activeBranchId)),
@@ -596,9 +602,11 @@ return (
             <button
               type="submit"
               className="btn btn-success w-full sm:w-auto"
+              disabled={isSaving}
+              aria-busy={isSaving}
             >
-              <SaveIcon className="w-5 h-5" />
-              {isEditing ? "Guardar Cambios" : "Registrar"}
+              {isSaving ? <ButtonSpinner /> : <SaveIcon className="w-5 h-5" />}
+              {isSaving ? "Guardando..." : isEditing ? "Guardar Cambios" : "Registrar"}
             </button>
 
           </div>
@@ -634,8 +642,11 @@ return (
           <button
             className="btn btn-error w-full sm:w-auto"
             onClick={confirmDelete}
+            disabled={isDeleting}
+            aria-busy={isDeleting}
           >
-            Eliminar
+            {isDeleting && <ButtonSpinner />}
+            {isDeleting ? "Eliminando..." : "Eliminar"}
           </button>
 
         </div>

@@ -10,6 +10,8 @@ import {
   normalizeHexColor
 } from '../utils/branding';
 import { fileToResizedDataUrl } from '../utils/imageUpload';
+import ButtonSpinner from './ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 
 const COLOR_PRESETS = ['#2563EB', '#0EA5E9', '#059669', '#DC2626', '#D97706', '#7C3AED', '#DB2777', '#0F766E'];
 const ICE_CREAM_COLOR_PRESETS = ['#0F766E', '#0D9488', '#14B8A6', '#059669', '#0284C7', '#2563EB'];
@@ -92,7 +94,7 @@ export default function BrandingSettings() {
   const canUpdate = hasPermission('settings.branding.update');
   const [form, setForm] = useState(() => toForm(branding));
   const [colorTexts, setColorTexts] = useState(() => toColorTexts(toForm(branding)));
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSaving, runLockedSave] = useSubmitLock('Guardando...');
   const [uploadingField, setUploadingField] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -175,69 +177,68 @@ export default function BrandingSettings() {
     setError('');
   };
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault();
-    setError('');
-    setSuccess('');
+    return runLockedSave(async () => {
+      setError('');
+      setSuccess('');
 
-    const systemName = form.systemName.trim();
-    const tabTitle = form.tabTitle.trim();
-    const primaryColor = normalizeHexColor(colorTexts.primaryColor);
-    const iceCreamButtonColor = normalizeHexColor(colorTexts.iceCreamButtonColor);
-    const otherProductButtonColor = normalizeHexColor(colorTexts.otherProductButtonColor);
-    if (!systemName) {
-      setError('El nombre del sistema es obligatorio.');
-      return;
-    }
-    if (systemName.length > 120) {
-      setError('El nombre del sistema no puede superar 120 caracteres.');
-      return;
-    }
-    if (!tabTitle) {
-      setError('El título de la pestaña es obligatorio.');
-      return;
-    }
-    if (tabTitle.length > 160) {
-      setError('El título de la pestaña no puede superar 160 caracteres.');
-      return;
-    }
-    if (!primaryColor) {
-      setError('El color primario debe tener formato hexadecimal (#RRGGBB).');
-      return;
-    }
-    if (!iceCreamButtonColor) {
-      setError('El color de botones de helados debe tener formato hexadecimal (#RRGGBB).');
-      return;
-    }
-    if (!otherProductButtonColor) {
-      setError('El color de botones de otros productos debe tener formato hexadecimal (#RRGGBB).');
-      return;
-    }
+      const systemName = form.systemName.trim();
+      const tabTitle = form.tabTitle.trim();
+      const primaryColor = normalizeHexColor(colorTexts.primaryColor);
+      const iceCreamButtonColor = normalizeHexColor(colorTexts.iceCreamButtonColor);
+      const otherProductButtonColor = normalizeHexColor(colorTexts.otherProductButtonColor);
+      if (!systemName) {
+        setError('El nombre del sistema es obligatorio.');
+        return;
+      }
+      if (systemName.length > 120) {
+        setError('El nombre del sistema no puede superar 120 caracteres.');
+        return;
+      }
+      if (!tabTitle) {
+        setError('El título de la pestaña es obligatorio.');
+        return;
+      }
+      if (tabTitle.length > 160) {
+        setError('El título de la pestaña no puede superar 160 caracteres.');
+        return;
+      }
+      if (!primaryColor) {
+        setError('El color primario debe tener formato hexadecimal (#RRGGBB).');
+        return;
+      }
+      if (!iceCreamButtonColor) {
+        setError('El color de botones de helados debe tener formato hexadecimal (#RRGGBB).');
+        return;
+      }
+      if (!otherProductButtonColor) {
+        setError('El color de botones de otros productos debe tener formato hexadecimal (#RRGGBB).');
+        return;
+      }
 
-    setIsSaving(true);
-    try {
-      const saved = await saveBranding({
-        systemName,
-        tabTitle,
-        primaryColor,
-        iceCreamButtonColor,
-        otherProductButtonColor,
-        sidebarIcon: form.sidebarIcon,
-        favicon: form.favicon
-      });
-      const next = toForm(saved);
-      setForm(next);
-      setColorTexts(toColorTexts(next));
-      setSuccess('Personalización guardada y aplicada al sistema.');
-    } catch (requestError) {
-      setError(
-        requestError.response?.data?.message ||
-        requestError.response?.data?.detail ||
-        'No se pudo guardar la personalización del sistema.'
-      );
-    } finally {
-      setIsSaving(false);
-    }
+      try {
+        const saved = await saveBranding({
+          systemName,
+          tabTitle,
+          primaryColor,
+          iceCreamButtonColor,
+          otherProductButtonColor,
+          sidebarIcon: form.sidebarIcon,
+          favicon: form.favicon
+        });
+        const next = toForm(saved);
+        setForm(next);
+        setColorTexts(toColorTexts(next));
+        setSuccess('Personalización guardada y aplicada al sistema.');
+      } catch (requestError) {
+        setError(
+          requestError.response?.data?.message ||
+          requestError.response?.data?.detail ||
+          'No se pudo guardar la personalización del sistema.'
+        );
+      }
+    });
   };
 
   return (
@@ -411,7 +412,8 @@ export default function BrandingSettings() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t border-base-300 pt-4">
-            <button type="submit" className="btn btn-primary" disabled={!canUpdate || isSaving || Boolean(uploadingField)}>
+            <button type="submit" className="btn btn-primary" disabled={!canUpdate || isSaving || Boolean(uploadingField)} aria-busy={isSaving}>
+              {isSaving && <ButtonSpinner />}
               {isSaving ? 'Guardando...' : 'Guardar personalización'}
             </button>
             <AuditLogButton

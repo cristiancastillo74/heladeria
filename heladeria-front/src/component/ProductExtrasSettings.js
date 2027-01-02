@@ -7,6 +7,9 @@ import { productExtraAdminService } from '../services/adminConfigService';
 import { getProducts } from '../services/productService';
 import { matchesText } from '../utils/tableFilters';
 import { useAuth } from '../context/AuthContext';
+import { useLoading } from '../context/LoadingContext';
+import ButtonSpinner from './ButtonSpinner';
+import useSubmitLock from '../utils/useSubmitLock';
 
 const blankEntry = {
   iceCreamProductId: '',
@@ -18,6 +21,7 @@ const auditType = 'AdminConfigurationController:api-admin-product-extras';
 
 export default function ProductExtrasSettings() {
   const { hasPermission } = useAuth();
+  const { runWithLoading } = useLoading();
   const canCreate = hasPermission('settings.product-extras.create');
   const canUpdate = hasPermission('settings.product-extras.update');
   const canDelete = hasPermission('settings.product-extras.delete');
@@ -26,7 +30,8 @@ export default function ProductExtrasSettings() {
   const [entry, setEntry] = useState(blankEntry);
   const [editingId, setEditingId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSaving, runLockedSave] = useSubmitLock(editingId ? 'Editando...' : 'Guardando...');
+  const [isDeleting, runLockedDelete] = useSubmitLock();
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [filters, setFilters] = useState({ iceCream: '', extra: '' });
@@ -96,52 +101,50 @@ export default function ProductExtrasSettings() {
     setSuccess('');
   };
 
-  const saveEntry = async (event) => {
+  const saveEntry = (event) => {
     event.preventDefault();
-    setError('');
-    setSuccess('');
+    return runLockedSave(async () => {
+      setError('');
+      setSuccess('');
 
-    if (!entry.iceCreamProductId || !entry.extraProductId) {
-      setError('Selecciona el helado y el producto extra.');
-      return;
-    }
-
-    const quantity = Number(entry.quantity);
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      setError('La cantidad debe ser un número entero mayor a 0.');
-      return;
-    }
-
-    setIsSaving(true);
-
-    const payload = {
-      iceCreamProductId: Number(entry.iceCreamProductId),
-      extraProductId: Number(entry.extraProductId),
-      quantity
-    };
-
-    try {
-      if (editingId) {
-        await productExtraAdminService.update(editingId, payload);
-        setSuccess('Configuración actualizada.');
-      } else {
-        await productExtraAdminService.create(payload);
-        setSuccess('Producto extra agregado.');
+      if (!entry.iceCreamProductId || !entry.extraProductId) {
+        setError('Selecciona el helado y el producto extra.');
+        return;
       }
-      setEditingId(null);
-      setEntry(blankEntry);
-      await refreshExtras();
-    } catch (requestError) {
-      setError(
-        requestError.response?.data?.message ||
-        'No se pudo guardar. Revisa si el helado ya tiene configurado ese producto extra.'
-      );
-    } finally {
-      setIsSaving(false);
-    }
+
+      const quantity = Number(entry.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1) {
+        setError('La cantidad debe ser un número entero mayor a 0.');
+        return;
+      }
+
+      const payload = {
+        iceCreamProductId: Number(entry.iceCreamProductId),
+        extraProductId: Number(entry.extraProductId),
+        quantity
+      };
+
+      try {
+        if (editingId) {
+          await productExtraAdminService.update(editingId, payload);
+          setSuccess('Configuración actualizada.');
+        } else {
+          await productExtraAdminService.create(payload);
+          setSuccess('Producto extra agregado.');
+        }
+        setEditingId(null);
+        setEntry(blankEntry);
+        await refreshExtras();
+      } catch (requestError) {
+        setError(
+          requestError.response?.data?.message ||
+          'No se pudo guardar. Revisa si el helado ya tiene configurado ese producto extra.'
+        );
+      }
+    });
   };
 
-  const removeEntry = async (item) => {
+  const removeEntry = (item) => runLockedDelete(async () => {
     const confirmed = await showAlert({
       title: 'Confirmar eliminación',
       message: `¿Eliminar "${item.extraName}" como producto extra de "${item.iceCreamName}"?`,
@@ -152,20 +155,22 @@ export default function ProductExtrasSettings() {
     });
     if (!confirmed) return;
 
-    setError('');
-    setSuccess('');
-    try {
-      await productExtraAdminService.remove(item.id);
-      setSuccess('Producto extra eliminado.');
-      if (editingId === item.id) resetForm();
-      await refreshExtras();
-    } catch (requestError) {
-      setError(
-        requestError.response?.data?.message ||
-        'No se pudo eliminar la configuración.'
-      );
-    }
-  };
+    await runWithLoading('Eliminando...', async () => {
+      setError('');
+      setSuccess('');
+      try {
+        await productExtraAdminService.remove(item.id);
+        setSuccess('Producto extra eliminado.');
+        if (editingId === item.id) resetForm();
+        await refreshExtras();
+      } catch (requestError) {
+        setError(
+          requestError.response?.data?.message ||
+          'No se pudo eliminar la configuración.'
+        );
+      }
+    });
+  });
 
   return (
     <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -237,6 +242,7 @@ export default function ProductExtrasSettings() {
                         title="Eliminar"
                         aria-label="Eliminar producto extra"
                         onClick={() => removeEntry(item)}
+                        disabled={isDeleting}
                       >
                         <DeleteIcon className="h-5 w-5" />
                       </button>
@@ -292,6 +298,7 @@ export default function ProductExtrasSettings() {
                       title="Eliminar"
                       aria-label="Eliminar producto extra"
                       onClick={() => removeEntry(item)}
+                      disabled={isDeleting}
                     >
                       <DeleteIcon className="h-5 w-5" />
                     </button>
@@ -360,8 +367,8 @@ export default function ProductExtrasSettings() {
         </p>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="submit" className="btn btn-primary" disabled={isSaving}>
-            {!editingId && <AddIcon className="h-4 w-4" />}
+          <button type="submit" className="btn btn-primary" disabled={isSaving} aria-busy={isSaving}>
+            {isSaving ? <ButtonSpinner /> : !editingId && <AddIcon className="h-4 w-4" />}
             {isSaving ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Agregar'}
           </button>
           {editingId && (
